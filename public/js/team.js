@@ -280,25 +280,20 @@ function canManageSelectedOffice() {
 }
 
 function canManageOffice(officeId = selectedTeamId) {
-    if (!permissionsReady || !currentProfile) return false;
-    if (currentProfile.role === "admin") return true;
-    if (currentProfile.role !== "office_head") return false;
-    if (officeId === null || officeId === undefined || officeId === "") return false;
-    const assignedId = Number(currentProfile.team_id);
-    const targetId = Number(officeId);
-    return Number.isSafeInteger(assignedId) && Number.isSafeInteger(targetId) &&
-        assignedId > 0 && targetId > 0 && assignedId === targetId;
+    if (!permissionsReady || !currentProfile || officeId == null || officeId === "") return false;
+    return pathCanManageSection(officeId);
 }
 
 function isSystemAdmin() {
-    return permissionsReady && currentProfile?.role === "admin";
+    return permissionsReady && pathHasAdminAccess();
 }
 
 function applyOfficePermissions() {
     const canManage = canManageSelectedOffice();
     if (addAssignmentBtn) addAssignmentBtn.hidden = !canManage;
     const reorder = document.getElementById("reorderPersonnelBtn");
-    if (reorder) reorder.hidden = !isSystemAdmin();
+    if (reorder) reorder.hidden = !canManage;
+    updateReorderPersonnelButtonState();
 
     // Sidebar account administration is reserved for system administrators.
     document.querySelectorAll("a").forEach(link => {
@@ -316,17 +311,10 @@ async function loadOfficePermissions() {
     currentProfile = null;
     applyOfficePermissions();
     try {
-        const headers = await getAdminAuthHeaders(false);
-        const response = await fetch("/api/me", { headers, cache: "no-store" });
-        if (!response.ok) throw new Error("Unable to verify office permissions.");
-        const profile = await response.json();
-        if (!["admin", "office_head", "viewer"].includes(String(profile.role || "").trim().toLowerCase())) {
-            throw new Error("Invalid account role.");
-        }
-        currentProfile = {
-            ...profile,
-            role: String(profile.role || "").trim().toLowerCase()
-        };
+        if (!(await pathAuthReady)) throw new Error("Unable to verify section permissions.");
+        const profile = getPathPermissions();
+        if (!profile) throw new Error("Invalid account role.");
+        currentProfile = profile;
         permissionsReady = true;
     } catch (error) {
         console.error("Office permissions error:", error);
@@ -972,6 +960,7 @@ async function loadTeam() {
             "P.A.T.H. | PMED Assignment and Team Hub";
 
         selectedTeamId = currentTeam.id;
+        ensureReorderPersonnelUI();
         applyOfficePermissions();
         await loadAssignments();
 
@@ -1547,7 +1536,7 @@ function sortAssignmentsByPersonnelSequence(records) {
 
 // REORDER PERSONNEL MODAL
 
-// ADMIN ONLY
+// ADMIN OR ASSIGNED SECTION EDITOR
 
 // ============================================
 
@@ -1555,7 +1544,7 @@ function ensureReorderPersonnelUI() {
 
     if (
 
-        !isSystemAdmin() || !addAssignmentBtn ||
+        !canManageSelectedOffice() || !addAssignmentBtn ||
 
         document.getElementById(
 
@@ -2011,7 +2000,7 @@ function updateReorderPersonnelButtonState() {
 
     reorderButton.disabled =
 
-        !isSystemAdmin() || !assignmentsLoaded;
+        !canManageSelectedOffice() || !assignmentsLoaded;
 
     reorderButton.title =
 
@@ -2024,7 +2013,7 @@ function updateReorderPersonnelButtonState() {
 }
 
 function openReorderPersonnelModal() {
-    if (!isSystemAdmin()) return;
+    if (!canManageSelectedOffice()) return;
 
     if (!assignmentsLoaded) {
 
@@ -2271,7 +2260,7 @@ function handleReorderDrop(event) {
 }
 
 async function saveReorderPersonnelOrder() {
-    if (!isSystemAdmin()) return;
+    if (!canManageSelectedOffice()) return;
 
     const saveButton =
 
@@ -4088,6 +4077,5 @@ function escapeHTML(value) {
 
 // Verify role before displaying management controls or loading office records.
 loadOfficePermissions().then(() => {
-    ensureReorderPersonnelUI();
     loadTeam();
 });

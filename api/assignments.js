@@ -11,7 +11,8 @@ import {
 import {
 
     requireAuth,
-    canManageOffice
+    canManageOffice,
+    isAdmin
 
 } from "../lib/requireAuth.js";
 
@@ -655,7 +656,7 @@ export default async function handler(req, res) {
 
     // ==========================================
 
-    // CREATE ASSIGNMENT - ADMIN ONLY
+    // CREATE ASSIGNMENT - ADMIN OR ASSIGNED SECTION EDITOR
 
     // ==========================================
 
@@ -1070,8 +1071,8 @@ export default async function handler(req, res) {
 
 
 
-            if (personnel && auth.profile.role === "office_head") {
-                // Reuse the existing personnel without changing global fields.
+            if (personnel && !isAdmin(auth)) {
+                // Section editors reuse existing personnel without changing global fields.
                 // Shared personnel changes require a separate scoped workflow.
             } else if (personnel) {
 

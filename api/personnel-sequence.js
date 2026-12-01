@@ -3,7 +3,8 @@ import {
 } from "../lib/supabase.js";
 
 import {
-    requireAuth
+    requireAuth,
+    canManageOffice
 } from "../lib/requireAuth.js";
 
 
@@ -37,7 +38,7 @@ async function getTeamByCode(teamCode) {
                 "code",
                 cleanCode
             )
-            .single();
+            .maybeSingle();
 
 
     if (error) {
@@ -155,7 +156,7 @@ async function getSavedSequence(
 }
 
 
-async function ensureSequence(
+async function getDisplaySequence(
     teamId
 ) {
 
@@ -234,29 +235,10 @@ async function ensureSequence(
     );
 
 
-    if (missingRows.length) {
+    // Public reads never write to the database.
+    const assignedSet = new Set(assignedPersonnelIds.map(String));
+    return [...existing.filter(row => assignedSet.has(String(row.personnel_id))), ...missingRows];
 
-        const {
-            error: insertError
-        } =
-            await supabaseAdmin
-                .from(
-                    "personnel_sequence"
-                )
-                .insert(
-                    missingRows
-                );
-
-
-        if (insertError) {
-            throw insertError;
-        }
-    }
-
-
-    return getSavedSequence(
-        teamId
-    );
 }
 
 
@@ -268,6 +250,8 @@ export default async function handler(
     req,
     res
 ) {
+
+    res.setHeader("Cache-Control", "no-store");
 
     // ==========================================
     // GET DISPLAY ORDER
@@ -310,7 +294,7 @@ export default async function handler(
 
 
             const rows =
-                await ensureSequence(
+                await getDisplaySequence(
                     team.id
                 );
 
@@ -340,7 +324,7 @@ export default async function handler(
 
     // ==========================================
     // SAVE DISPLAY ORDER
-    // ADMIN ONLY
+    // ADMIN AND ASSIGNED SECTION EDITOR
     // ==========================================
     if (req.method === "PUT") {
 
@@ -401,6 +385,12 @@ export default async function handler(
                     });
             }
 
+
+            if (!canManageOffice(auth, team.id)) {
+                return res.status(403).json({
+                    error: "You can only reorder personnel in your assigned section."
+                });
+            }
 
             const assignedIds =
                 await getAssignedPersonnelIds(

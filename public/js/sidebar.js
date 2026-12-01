@@ -180,39 +180,18 @@ async function showManageUsersForAdmin(sidebarContainer) {
 
     try {
 
-        // auth.js exposes getAdminAccessToken() and owns pathSupabase.
+        // Wait for the server-verified permissions from auth.js.
 
-        // Use its authenticated session instead of the Supabase browser library.
+        if (typeof pathAuthReady === "undefined" ||
+            typeof pathCanManageUsers !== "function") {
 
-        let token = null;
-
-        if (typeof getAdminAccessToken === "function") {
-
-            token = await getAdminAccessToken();
-
-        } else if (typeof getAdminSession === "function") {
-
-            const session = await getAdminSession();
-
-            token = session?.access_token || null;
+            return;
 
         }
 
-        if (!token) return;
+        const authenticated = await pathAuthReady;
 
-        const response = await fetch("/api/me", {
-
-            headers: { Authorization: `Bearer ${token}` },
-
-            cache: "no-store"
-
-        });
-
-        if (!response.ok) return;
-
-        const profile = await response.json();
-
-        if (String(profile.role || "").toLowerCase() !== "admin") return;
+        if (!authenticated || !pathCanManageUsers()) return;
 
         const nav = sidebarContainer.querySelector(".sidebar-nav");
 
@@ -255,7 +234,6 @@ nav.insertAdjacentHTML("beforeend", `
     </a>
 
 `);
-s=s.replace("*=>*", "=>")
 
     } catch (error) {
         console.error("Sidebar role verification failed:", error);

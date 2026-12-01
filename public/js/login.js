@@ -1,5 +1,5 @@
 // ============================================
-// PATH - ADMIN LOGIN
+// PATH - ADMIN AND SECTION EDITOR LOGIN
 // ============================================
 
 // IMPORTANT:
@@ -38,6 +38,66 @@ const loginButton =
 const loginMessage =
     document.getElementById("loginMessage");
 
+let loginBusy = true;
+
+
+// ============================================
+// VERIFY ACCOUNT ROLE AND ASSIGNED SECTION
+// ============================================
+
+async function verifyLoginRole(session) {
+
+    if (!session?.access_token) {
+        throw new Error("Unable to verify login session.");
+    }
+
+    const response = await fetch("/api/me", {
+        headers: {
+            Authorization: `Bearer ${session.access_token}`
+        },
+        cache: "no-store"
+    });
+
+    const profile = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(profile.error || "Unable to verify account permissions.");
+    }
+
+    const role = String(profile.role || "")
+        .trim()
+        .toLowerCase();
+
+    if (role === "admin") {
+        return;
+    }
+
+    if (role === "section_editor" || role === "office_head") {
+
+        if (!/^[1-9]\d*$/.test(String(profile.team_id ?? ""))) {
+            throw new Error("Your account has no valid assigned section.");
+        }
+
+        return;
+    }
+
+    throw new Error("This account does not have management access.");
+}
+
+
+// ============================================
+// CLEAR REJECTED SESSION
+// ============================================
+
+async function clearRejectedSession() {
+    try {
+        const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+        if (error) throw error;
+    } catch (error) {
+        console.error("Session cleanup error:", error);
+    }
+}
+
 
 // ============================================
 // CHECK EXISTING SESSION
@@ -45,38 +105,31 @@ const loginMessage =
 
 async function checkExistingSession() {
 
-    const {
-        data: {
-            session
-        },
-        error
-    } =
-        await supabaseClient
-            .auth
-            .getSession();
+    loginButton.disabled = true;
 
-
-    if (error) {
-
-        console.error(
-            "Session check error:",
+    try {
+        const {
+            data: { session },
             error
-        );
+        } = await supabaseClient.auth.getSession();
 
-        return;
-    }
+        if (error) throw error;
 
+        if (session) {
+            await verifyLoginRole(session);
+            window.location.replace("/admin.html");
+        }
 
-    if (session) {
+    } catch (error) {
+        console.error("Session check error:", error);
+        await clearRejectedSession();
+        loginMessage.textContent = error.message;
 
-        window.location.replace(
-            "/admin.html"
-        );
+    } finally {
+        loginBusy = false;
+        loginButton.disabled = false;
     }
 }
-
-
-checkExistingSession();
 
 
 // ============================================
@@ -89,83 +142,56 @@ loginForm?.addEventListener(
 
         event.preventDefault();
 
+        if (loginBusy) return;
+        loginBusy = true;
 
-        loginMessage.textContent =
-            "";
+        loginMessage.textContent = "";
+        loginButton.disabled = true;
+        loginButton.textContent = "Signing in...";
 
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
 
-        loginButton.disabled =
-            true;
-
-
-        loginButton.textContent =
-            "Signing in...";
-
-
-        const email =
-            emailInput
-                .value
-                .trim();
-
-
-        const password =
-            passwordInput
-                .value;
-
+        let signedIn = false;
 
         try {
 
             const {
                 data,
                 error
-            } =
-                await supabaseClient
-                    .auth
-                    .signInWithPassword({
-                        email,
-                        password
-                    });
+            } = await supabaseClient.auth.signInWithPassword({
+                email,
+                password
+            });
 
-
-            if (error) {
-                throw error;
-            }
-
+            if (error) throw error;
 
             if (!data.session) {
-
-                throw new Error(
-                    "Unable to create login session."
-                );
+                throw new Error("Unable to create login session.");
             }
 
+            signedIn = true;
 
-            window.location.replace(
-                "/admin.html"
-            );
+            await verifyLoginRole(data.session);
 
+            window.location.replace("/admin.html");
 
         } catch (error) {
 
-            console.error(
-                "Login error:",
-                error
-            );
+            if (signedIn) {
+                await clearRejectedSession();
+            }
 
-
-            loginMessage.textContent =
-                error.message;
-
+            console.error("Login error:", error);
+            loginMessage.textContent = error.message;
 
         } finally {
 
-            loginButton.disabled =
-                false;
-
-
-            loginButton.textContent =
-                "Sign In";
+            loginBusy = false;
+            loginButton.disabled = false;
+            loginButton.textContent = "Sign In";
         }
     }
-    
 );
+
+checkExistingSession();

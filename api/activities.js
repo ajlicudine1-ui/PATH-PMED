@@ -246,7 +246,7 @@ export default async function handler(req, res) {
 
     // ==========================================
     // CREATE ACTIVITY
-    // ADMIN AND OFFICE HEAD
+    // ADMIN AND SECTION EDITOR
     // ==========================================
 
     if (req.method === "POST") {
@@ -326,7 +326,7 @@ export default async function handler(req, res) {
             // ==========================================
 
             if (
-                auth.profile.role === "office_head"
+                ["section_editor", "office_head"].includes(auth.profile.role)
             ) {
 
                 if (
@@ -437,11 +437,11 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // DETERMINE OFFICE HEAD RESTRICTION
+            // DETERMINE SECTION EDITOR RESTRICTION
             // ==========================================
 
             const officeRestriction =
-                auth.profile.role === "office_head"
+                ["section_editor", "office_head"].includes(auth.profile.role)
 
                     ? String(auth.profile.team_id)
 

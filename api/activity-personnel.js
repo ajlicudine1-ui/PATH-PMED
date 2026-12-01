@@ -114,7 +114,10 @@ export default async function handler(req, res) {
     // METHOD VALIDATION
     // ==========================================
 
+    res.setHeader("Cache-Control", "private, no-store");
+
     if (req.method !== "GET") {
+        res.setHeader("Allow", "GET");
 
         return res
             .status(405)
@@ -153,10 +156,13 @@ export default async function handler(req, res) {
         const role =
             auth.profile?.role;
 
+        const isSectionEditor =
+            ["section_editor", "office_head"].includes(role);
+
 
         if (
             role !== "admin" &&
-            role !== "office_head"
+            !isSectionEditor
         ) {
 
             return res
@@ -195,12 +201,17 @@ export default async function handler(req, res) {
 
 
         // ==========================================
-        // OFFICE HEAD RESTRICTIONS
+        // SECTION EDITOR RESTRICTIONS
         // ==========================================
-        // Office Heads can only retrieve personnel
-        // assigned to their own office.
+        // Section Editors can only retrieve personnel
+        // assigned to their own section.
 
-        if (role === "office_head") {
+        if (isSectionEditor) {
+
+            if (auth.profile.team_id == null ||
+                !/^[1-9]\d*$/.test(String(auth.profile.team_id))) {
+                return res.status(403).json({ error: "No valid section assigned to this account." });
+            }
 
             const assignedOffice =
                 String(
@@ -223,12 +234,12 @@ export default async function handler(req, res) {
                     .status(403)
                     .json({
                         error:
-                            "You can only access personnel from your assigned office."
+                            "You can only access personnel from your assigned section."
                     });
             }
 
 
-            // Automatically restrict an Office Head
+            // Automatically restrict a Section Editor
             // to their assigned office even when
             // no section filter is provided.
 
@@ -242,10 +253,7 @@ export default async function handler(req, res) {
         // PREVENT CACHED PERSONNEL RESPONSES
         // ==========================================
 
-        res.setHeader(
-            "Cache-Control",
-            "private, no-store"
-        );
+        // Cache-Control is set at the start of the handler.
 
 
         // ==========================================

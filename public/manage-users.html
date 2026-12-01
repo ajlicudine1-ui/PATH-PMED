@@ -20,17 +20,17 @@
       </header>
       <section class="page-content users-page">
         <div class="page-heading dashboard-heading users-heading">
-          <div><h1>Manage Users</h1><p>Manage administrator and office head accounts and their access.</p></div>
+          <div><h1>Manage Users</h1><p>Manage administrator and section editor accounts and their access.</p></div>
           <button type="button" class="users-primary" id="addUserBtn">+ Add User</button>
         </div>
         <div class="users-stats">
           <div class="users-stat"><span>Total Users</span><strong id="totalUsers">—</strong></div>
           <div class="users-stat"><span>Administrators</span><strong id="adminUsers">—</strong></div>
-          <div class="users-stat"><span>Office Heads</span><strong id="officeHeadUsers">—</strong></div>
+          <div class="users-stat"><span>Section Editors</span><strong id="officeHeadUsers">—</strong></div>
         </div>
         <div class="users-card">
           <div class="users-card-header"><div><h2>User Accounts</h2><p>View and update account permissions.</p></div><input id="userSearch" type="search" placeholder="Search name or email..." aria-label="Search users"></div>
-          <div class="users-table-wrap"><table class="users-table"><thead><tr><th>Full Name</th><th>Email</th><th>Role</th><th>Assigned Office</th><th>Actions</th></tr></thead><tbody id="usersTableBody"><tr><td colspan="5" class="users-empty">Loading users...</td></tr></tbody></table></div>
+          <div class="users-table-wrap"><table class="users-table"><thead><tr><th>Full Name</th><th>Email</th><th>Role</th><th>Assigned Section</th><th>Actions</th></tr></thead><tbody id="usersTableBody"><tr><td colspan="5" class="users-empty">Loading users...</td></tr></tbody></table></div>
         </div>
         <p class="users-feedback" id="usersFeedback" role="status" aria-live="polite"></p>
       </section>
@@ -40,8 +40,8 @@
     <div class="users-modal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
       <div class="users-modal-head"><div><h2 id="userModalTitle">Add User</h2><p id="userModalHint">Create a new account for P.A.T.H.</p></div><button class="users-close" type="button" id="closeUserModal" aria-label="Close">&times;</button></div>
       <form id="userForm">
-        <div class="users-fields"><label>Full Name<input id="userFullName" maxlength="150" required autocomplete="name"></label><label>Email Address<input id="userEmail" type="email" required autocomplete="email"></label><label id="passwordField">Temporary Password<input id="userPassword" type="password" minlength="8" autocomplete="new-password"></label><label>Role<select id="userRole" required><option value="office_head">Office Head</option><option value="admin">Admin</option></select></label><label id="officeField">Assigned Office<select id="userOffice"><option value="">Select office</option></select></label></div>
-        <p class="users-form-note">Office Heads must be assigned to an office. Administrators can manage all offices.</p>
+        <div class="users-fields"><label>Full Name<input id="userFullName" maxlength="150" required autocomplete="name"></label><label>Email Address<input id="userEmail" type="email" required autocomplete="email"></label><label id="passwordField">Temporary Password<input id="userPassword" type="password" minlength="8" autocomplete="new-password"></label><label>Role<select id="userRole" required><option value="section_editor">Section Editor</option><option value="admin">Admin</option></select></label><label id="officeField">Assigned Section<select id="userOffice"><option value="">Select section</option></select></label></div>
+        <p class="users-form-note">Section Editors can view all sections but can only manage assignments and activities within their assigned section. Administrators can manage all sections.</p>
         <p id="userFormError" class="users-form-error" role="alert"></p>
         <div class="users-modal-actions"><button type="button" class="users-secondary" id="cancelUserModal">Cancel</button><button type="submit" class="users-primary" id="saveUserBtn">Save User</button></div>
       </form>
@@ -50,6 +50,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/sidebar.js"></script>
-  <script src="/js/manage-users.js?v=1"></script>
+  <script src="/js/manage-users.js?v=2"></script>
 </body>
 </html>

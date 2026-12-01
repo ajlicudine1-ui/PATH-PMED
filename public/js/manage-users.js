@@ -2,19 +2,19 @@
 (() => {
   const $ = id => document.getElementById(id);
   let users = [], teams = [], editingId = null;
-  const roleLabels = { admin: 'Admin', office_head: 'Office Head', viewer: 'Viewer' };
+  const roleLabels = { admin: 'Admin', section_editor: 'Section Editor', office_head: 'Section Editor', viewer: 'Viewer' };
+  const isEditor = role => ['section_editor', 'office_head'].includes(role);
   const form = $('userForm');
   const modal = $('userModal');
   let feedbackTimer;
+  let ready = false;
+  const canManage = () => ready && pathCanManageUsers();
 
 const feedback = (message, error = false) => {
     const element = $('usersFeedback');
-
     clearTimeout(feedbackTimer);
-
     element.textContent = message;
     element.classList.toggle('error', error);
-
     if (message) {
         feedbackTimer = setTimeout(() => {
             element.textContent = '';
@@ -23,6 +23,7 @@ const feedback = (message, error = false) => {
     }
 };
   async function request(url, options = {}) {
+    if (!canManage()) throw new Error('Administrator access required.');
     const token = await getAdminAccessToken();
     const response = await fetch(url, {
       ...options,
@@ -34,12 +35,13 @@ const feedback = (message, error = false) => {
     return data;
   }
   function setOfficeVisibility() {
-    const isHead = $('userRole').value === 'office_head';
-    $('officeField').hidden = !isHead;
-    $('userOffice').required = isHead;
-    if (!isHead) $('userOffice').value = '';
+    const editor = isEditor($('userRole').value);
+    $('officeField').hidden = !editor;
+    $('userOffice').required = editor;
+    if (!editor) $('userOffice').value = '';
   }
   function openModal(user = null) {
+    if (!canManage() || user?.role === 'viewer') return;
     editingId = user?.id || null;
     form.reset();
     $('userFormError').textContent = '';
@@ -51,7 +53,7 @@ const feedback = (message, error = false) => {
     $('passwordField').hidden = !!user;
     $('userPassword').required = !user;
     // Viewer is a legacy read-only role and cannot be assigned here.
-    $('userRole').value = user?.role === 'admin' ? 'admin' : 'office_head';
+    $('userRole').value = user?.role === 'admin' ? 'admin' : 'section_editor';
     setOfficeVisibility();
     $('userOffice').value = user?.team_id == null ? '' : String(user.team_id);
     modal.hidden = false;
@@ -63,7 +65,7 @@ const feedback = (message, error = false) => {
     const visible = users.filter(u => `${u.full_name || ''} ${u.email || ''} ${roleLabels[u.role] || ''}`.toLowerCase().includes(query));
     $('totalUsers').textContent = users.length;
     $('adminUsers').textContent = users.filter(u => u.role === 'admin').length;
-    $('officeHeadUsers').textContent = users.filter(u => u.role === 'office_head').length;
+    $('officeHeadUsers').textContent = users.filter(u => isEditor(u.role)).length;
     const tbody = $('usersTableBody');
     tbody.replaceChildren();
     if (!visible.length) {
@@ -77,7 +79,8 @@ const feedback = (message, error = false) => {
       row.insertCell().textContent = user.full_name || '—';
       row.insertCell().textContent = user.email || '—';
       const roleCell = row.insertCell(), pill = document.createElement('span');
-      pill.className = `users-pill ${user.role || ''}`;
+      // Keep the existing CSS class for the Section Editor badge.
+      pill.className = `users-pill ${isEditor(user.role) ? 'office_head' : user.role || ''}`;
       pill.textContent = roleLabels[user.role] || user.role || 'Unknown';
       roleCell.append(pill);
       row.insertCell().textContent = office ? `${office.code} — ${office.name}` : '—';
@@ -90,19 +93,20 @@ const feedback = (message, error = false) => {
         button.addEventListener('click', () => openModal(user));
       }
       actionCell.append(button);
-      if (user.role === 'office_head') {
+      if (isEditor(user.role)) {
         const deleteButton = document.createElement('button');
         deleteButton.type = 'button';
         deleteButton.className = 'users-delete';
         deleteButton.textContent = 'Delete';
-        deleteButton.title = 'Permanently delete this Office Head account';
+        deleteButton.title = 'Permanently delete this Section Editor account';
         deleteButton.addEventListener('click', () => deleteOfficeHead(user, deleteButton));
         actionCell.append(deleteButton);
       }
     }
   }
   async function deleteOfficeHead(user, button) {
-    const name = user.full_name || user.email || 'this Office Head';
+    if (!canManage() || !isEditor(user.role)) return;
+    const name = user.full_name || user.email || 'this Section Editor';
     if (!window.confirm(`Permanently delete ${name}'s account? This cannot be undone. Their office and assignment records will not be deleted.`)) return;
     button.disabled = true;
     button.textContent = 'Deleting...';
@@ -111,7 +115,7 @@ const feedback = (message, error = false) => {
       await request('/api/manage-users', { method: 'DELETE', body: JSON.stringify({ id: user.id }) });
       users = await request('/api/manage-users');
       render();
-      feedback('Office Head account deleted successfully.');
+      feedback('Section Editor account deleted successfully.');
     } catch (error) {
       button.disabled = false;
       button.textContent = 'Delete';
@@ -119,14 +123,21 @@ const feedback = (message, error = false) => {
     }
   }
   async function initialize() {
+    $('addUserBtn').disabled = true;
     try {
       // Admin-only check is enforced here and again on the API.
-      const me = await request('/api/me');
-      if (String(me.role).toLowerCase() !== 'admin') {
-        document.querySelector('.users-page').replaceChildren();
-        feedback('');
+      if (!await pathAuthReady) return;
+      if (!pathCanManageUsers()) {
         window.location.replace('/admin.html');
         return;
+      }
+      ready = true;
+      // Support the existing HTML role option until the markup is updated.
+      for (const option of $('userRole').options) {
+        if (isEditor(option.value)) {
+          option.value = 'section_editor';
+          option.textContent = 'Section Editor';
+        }
       }
       const [accounts, offices] = await Promise.all([request('/api/manage-users'), request('/api/teams')]);
       users = Array.isArray(accounts) ? accounts : [];
@@ -139,7 +150,9 @@ const feedback = (message, error = false) => {
         select.append(option);
       }
       render();
+      $('addUserBtn').disabled = false;
     } catch (error) {
+      ready = false;
       $('usersTableBody').innerHTML = '<tr><td colspan="5" class="users-empty">Unable to load users.</td></tr>';
       feedback(error.message, true);
     }
@@ -153,14 +166,21 @@ const feedback = (message, error = false) => {
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!canManage()) return;
     const button = $('saveUserBtn');
     button.disabled = true; button.textContent = 'Saving...';
     $('userFormError').textContent = '';
     try {
+      const role = isEditor($('userRole').value) ? 'section_editor' : $('userRole').value;
+      const teamId = Number($('userOffice').value);
+      if (!['admin', 'section_editor'].includes(role)) throw new Error('Invalid account role.');
+      if (role === 'section_editor' && (!Number.isSafeInteger(teamId) || teamId <= 0 || !teams.some(t => String(t.id) === String(teamId)))) {
+        throw new Error('Please select a valid assigned section.');
+      }
       const body = {
         full_name: $('userFullName').value.trim(),
-        role: $('userRole').value,
-        team_id: $('userRole').value === 'office_head' ? Number($('userOffice').value) : null
+        role,
+        team_id: role === 'section_editor' ? teamId : null
       };
       if (!editingId) { body.email = $('userEmail').value.trim(); body.password = $('userPassword').value; }
       await request('/api/manage-users', { method: editingId ? 'PATCH' : 'POST', body: JSON.stringify(editingId ? { id: editingId, ...body } : body) });

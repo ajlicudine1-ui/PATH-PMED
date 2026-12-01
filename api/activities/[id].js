@@ -4,7 +4,8 @@ import {
 
 import {
     requireAuth,
-    canManageOffice
+    canManageOffice,
+    isSectionEditor
 } from "../../lib/requireAuth.js";
 
 
@@ -21,22 +22,22 @@ const ACTIVITY_SELECT = `
     team_id,
     created_at,
     updated_at,
-    teams (
+    teams!calendar_activities_team_id_fkey(
         id,
         code,
         name
     ),
-    activity_sections (
+    activity_sections!activity_sections_activity_id_fkey(
         team_id,
-        teams (
+        teams!activity_sections_team_id_fkey(
             id,
             code,
             name
         )
     ),
-    activity_personnel (
+    activity_personnel!activity_personnel_activity_id_fkey(
         personnel_id,
-        personnel (
+        personnel!activity_personnel_personnel_id_fkey(
             id,
             full_name,
             designation,
@@ -175,11 +176,11 @@ function canManageActivity(auth, activity) {
     }
 
 
-    // Office Heads can only manage activities
+    // Section Editors can only manage activities
     // exclusively assigned to their own office.
 
     if (
-        auth.profile.role === "office_head"
+        isSectionEditor(auth)
     ) {
 
         if (
@@ -320,7 +321,7 @@ export default async function handler(req, res) {
 
     // ==========================================
     // UPDATE ACTIVITY
-    // ADMIN AND OFFICE HEAD
+    // ADMIN AND SECTION EDITOR
     // ==========================================
 
     if (req.method === "PUT") {
@@ -478,7 +479,7 @@ export default async function handler(req, res) {
             // ==========================================
 
             if (
-                auth.profile.role === "office_head"
+                isSectionEditor(auth)
             ) {
 
                 if (
@@ -579,11 +580,11 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // DETERMINE OFFICE HEAD RESTRICTION
+            // DETERMINE SECTION EDITOR RESTRICTION
             // ==========================================
 
             const officeRestriction =
-                auth.profile.role === "office_head"
+                isSectionEditor(auth)
 
                     ? String(
                         auth.profile.team_id
@@ -752,7 +753,7 @@ export default async function handler(req, res) {
 
     // ==========================================
     // DELETE ACTIVITY
-    // ADMIN AND OFFICE HEAD
+    // ADMIN AND SECTION EDITOR
     // ==========================================
 
     if (req.method === "DELETE") {
@@ -787,7 +788,7 @@ export default async function handler(req, res) {
                     .select(`
                         id,
                         team_id,
-                        activity_sections (
+                        activity_sections!activity_sections_activity_id_fkey(
                             team_id
                         )
                     `)
@@ -855,11 +856,11 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // PROTECT OFFICE HEAD DELETE
+            // PROTECT SECTION EDITOR DELETE
             // ==========================================
 
             if (
-                auth.profile.role === "office_head"
+                isSectionEditor(auth)
             ) {
 
                 deleteQuery =

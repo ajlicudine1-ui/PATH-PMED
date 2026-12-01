@@ -162,18 +162,16 @@ let activityTeamsLoadingPromise =
     null;
 let dashboardAssignments = [];
 // ============================================
-// Office Head access: calendar edits are restricted to the assigned office.
+// Section Editor access: calendar edits are restricted to the assigned section.
 let pathDashboardPermissions = null;
 let pathDashboardPermissionsReady = false;
 
 async function loadPathDashboardPermissions() {
     try {
-        const headers = await getAdminAuthHeaders(false);
-        const response = await fetch('/api/me', { headers, cache: 'no-store' });
-        if (!response.ok) throw new Error('Unable to verify office permissions.');
-        const profile = await response.json();
-        if (!['admin', 'office_head'].includes(profile.role)) throw new Error('Access denied.');
-        if (profile.role === 'office_head' && !profile.team_id) throw new Error('Office not assigned.');
+        if (!(await pathAuthReady)) throw new Error('Unable to verify section permissions.');
+        const profile = getPathPermissions();
+        if (!profile || !['admin', 'section_editor', 'office_head'].includes(profile.role)) throw new Error('Access denied.');
+        if (['section_editor', 'office_head'].includes(profile.role) && !/^[1-9]\d*$/.test(String(profile.team_id ?? ''))) throw new Error('Section not assigned.');
         pathDashboardPermissions = profile;
     } catch (error) {
         console.error('Dashboard permissions:', error);
@@ -184,16 +182,19 @@ async function loadPathDashboardPermissions() {
     }
 }
 
-function pathIsAdmin() { return pathDashboardPermissions?.role === 'admin'; }
+function pathIsAdmin() { return pathDashboardPermissionsReady && pathHasAdminAccess(); }
 function pathCanManageActivity(activity) {
+    if (!activity || !pathDashboardPermissionsReady) return false;
     if (pathIsAdmin()) return true;
-    return pathDashboardPermissions?.role === 'office_head' &&
-        activity?.team_id != null &&
-        String(activity.team_id) === String(pathDashboardPermissions.team_id) &&
-        (!Array.isArray(activity.team_ids) || activity.team_ids.every(id => String(id) === String(pathDashboardPermissions.team_id)));
+    const teamId = activity.team_id;
+    return pathHasSectionEditorAccess() &&
+        teamId != null &&
+        pathCanManageSection(teamId) &&
+        (!Array.isArray(activity.team_ids) || (activity.team_ids.length === 1 && String(activity.team_ids[0]) === String(teamId))) &&
+        (!Array.isArray(activity.sections) || (activity.sections.length === 1 && String(activity.sections[0]?.id) === String(teamId)));
 }
 function pathCanCreateActivity() {
-    return pathIsAdmin() || (pathDashboardPermissions?.role === 'office_head' && pathDashboardPermissions.team_id != null);
+    return pathDashboardPermissionsReady && (pathIsAdmin() || (pathHasSectionEditorAccess() && getPathPermissions()?.team_id != null));
 }
 function applyPathDashboardPermissions() {
     const admin = pathIsAdmin();
@@ -1804,6 +1805,10 @@ activityForm?.addEventListener(
                 .value;
         if (!activityOptionsReady || activitySaving || saveActivityBtn.disabled) return;
         const teamIds = [...selectedTeamIds];
+        if (!pathIsAdmin() && (teamIds.length !== 1 || !pathCanManageSection(teamIds[0]))) {
+            alert("You can only save activities for your assigned section.");
+            return;
+        }
         const personnelIds = [...selectedPersonnelIds];
         const endDate =
             activityEndDateInput
@@ -1998,5 +2003,5 @@ function escapeDashboardHTML(value) {
 applyPathDashboardPermissions();
 loadDashboard();
 loadCalendarActivities();
-// Verify the signed-in user's role and assigned office before enabling controls.
+// Verify the signed-in user's role and assigned section before enabling controls.
 loadPathDashboardPermissions();

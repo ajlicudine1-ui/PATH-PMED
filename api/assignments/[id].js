@@ -4,7 +4,8 @@ import {
 } from "../../lib/supabase.js";
 import {
     requireAuth,
-    canManageOffice
+    canManageOffice,
+    isAdmin
 } from "../../lib/requireAuth.js";
 // ==========================================
 // NORMALIZE PERSON NAME
@@ -85,7 +86,7 @@ export default async function handler(req, res) {
         }
     }
     // ==========================================
-    // UPDATE ASSIGNMENT - ADMIN ONLY
+    // UPDATE ASSIGNMENT - AUTHORIZED SECTION
     // ==========================================
     if (req.method === "PUT") {
         try {
@@ -186,7 +187,7 @@ export default async function handler(req, res) {
             if (!canManageOffice(auth, currentAssignment.team_id)) {
                 return res.status(403).json({ error: "Cannot edit another office's assignment." });
             }
-            const isOfficeHead = auth.profile?.role === "office_head";
+            const isRestrictedEditor = !isAdmin(auth);
             const oldPersonnelId =
                 currentAssignment.personnel_id;
             const oldPersonnelName =
@@ -202,9 +203,9 @@ export default async function handler(req, res) {
                 normalizePersonName(
                     cleanName
                 );
-            if (isOfficeHead && oldNormalizedName === newNormalizedName &&
+            if (isRestrictedEditor && oldNormalizedName === newNormalizedName &&
                 currentAssignment.personnel?.employment_status !== cleanEmploymentStatus) {
-                return res.status(403).json({ error: "Office Heads cannot change shared personnel status." });
+                return res.status(403).json({ error: "Section Editors cannot change shared personnel status." });
             }
             let targetPersonnelId =
                 oldPersonnelId;
@@ -244,12 +245,12 @@ export default async function handler(req, res) {
                         });
                 // Reuse an existing person if found
                 if (existingPersonnel) {
-                    if (isOfficeHead && existingPersonnel.employment_status !== cleanEmploymentStatus) {
-                        return res.status(403).json({ error: "Office Heads cannot change shared personnel status." });
+                    if (isRestrictedEditor && existingPersonnel.employment_status !== cleanEmploymentStatus) {
+                        return res.status(403).json({ error: "Section Editors cannot change shared personnel status." });
                     }
                     targetPersonnelId =
                         existingPersonnel.id;
-                    if (!isOfficeHead) {
+                    if (!isRestrictedEditor) {
                         const {
                             error: updateTargetPersonnelError
                         } =
@@ -310,7 +311,7 @@ export default async function handler(req, res) {
             } else {
                 // Same person, but allow formatting/capitalization
                 // corrections to the canonical displayed name.
-                if (!isOfficeHead) {
+                if (!isRestrictedEditor) {
                     const {
                         error: updatePersonnelError
                     } =
@@ -358,6 +359,7 @@ export default async function handler(req, res) {
                         "id",
                         id
                     )
+                    .eq("team_id", currentAssignment.team_id)
                     .select(`
                         id,
                         personnel_id,
@@ -382,6 +384,7 @@ export default async function handler(req, res) {
             let oldPersonnelDeleted =
                 false;
             if (
+                isAdmin(auth) &&
                 personnelChanged &&
                 oldPersonnelId
             ) {
@@ -405,7 +408,15 @@ export default async function handler(req, res) {
                 if (countError) {
                     throw countError;
                 }
-                if (count === 0) {
+                const { count: activityCount, error: activityCountError } =
+                    await supabaseAdmin
+                        .from("activity_personnel")
+                        .select("activity_id", { count: "exact", head: true })
+                        .eq("personnel_id", oldPersonnelId);
+                if (activityCountError) {
+                    throw activityCountError;
+                }
+                if (count === 0 && activityCount === 0) {
                     const {
                         error: deletePersonnelError
                     } =
@@ -447,7 +458,7 @@ export default async function handler(req, res) {
         }
     }
     // ==========================================
-    // DELETE ASSIGNMENT - ADMIN ONLY
+    // DELETE ASSIGNMENT - AUTHORIZED SECTION
     // ==========================================
     if (req.method === "DELETE") {
         try {
@@ -513,6 +524,7 @@ export default async function handler(req, res) {
                         "id",
                         id
                     )
+                    .eq("team_id", currentAssignment.team_id)
                     .select(`
                         id,
                         personnel_id,
@@ -529,7 +541,7 @@ export default async function handler(req, res) {
             // ==========================================
             let personnelDeleted =
                 false;
-            if (personnelId) {
+            if (isAdmin(auth) && personnelId) {
                 const {
                     count,
                     error: countError
@@ -553,7 +565,15 @@ export default async function handler(req, res) {
                 // ==========================================
                 // DELETE PERSONNEL ONLY IF UNUSED
                 // ==========================================
-                if (count === 0) {
+                const { count: activityCount, error: activityCountError } =
+                    await supabaseAdmin
+                        .from("activity_personnel")
+                        .select("activity_id", { count: "exact", head: true })
+                        .eq("personnel_id", personnelId);
+                if (activityCountError) {
+                    throw activityCountError;
+                }
+                if (count === 0 && activityCount === 0) {
                     const {
                         error: deletePersonnelError
                     } =
