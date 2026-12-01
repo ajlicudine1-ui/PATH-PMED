@@ -1,4 +1,3 @@
-
 import {
     supabaseAdmin
 } from "../lib/supabase.js";
@@ -9,22 +8,143 @@ import {
 } from "../lib/requireAuth.js";
 
 
+// ==========================================
+// ACTIVITY SELECT FIELDS
+// ==========================================
+
+const ACTIVITY_SELECT = `
+    id,
+    title,
+    activity_date,
+    end_date,
+    description,
+    team_id,
+    created_at,
+    updated_at,
+    teams!calendar_activities_team_id_fkey(
+        id,
+        code,
+        name
+    ),
+    activity_sections!activity_sections_activity_id_fkey(
+        team_id,
+        teams!activity_sections_team_id_fkey(
+            id,
+            code,
+            name
+        )
+    ),
+    activity_personnel!activity_personnel_activity_id_fkey(
+        personnel_id,
+        personnel!activity_personnel_personnel_id_fkey(
+            id,
+            full_name,
+            designation,
+            employment_status
+        )
+    )
+`;
+
+
+// ==========================================
+// CLEAN NULLABLE VALUE
+// ==========================================
+
 function cleanNullableValue(value) {
 
     const cleanValue =
-        String(value || "")
+        String(value ?? "")
             .trim();
 
     return cleanValue || null;
 }
 
 
+// ==========================================
+// NORMALIZE MULTIPLE IDS
+// ==========================================
+
+function normalizeIds(values) {
+
+    if (!Array.isArray(values)) {
+
+        throw new Error(
+            "Selections must be provided as an array."
+        );
+    }
+
+    const normalizedIds = values.map(value => {
+
+        const id =
+            String(value ?? "").trim();
+
+        if (
+            !/^[1-9]\d*$/.test(id) ||
+            BigInt(id) > 9223372036854775807n
+        ) {
+
+            throw new Error(
+                "Invalid section or personnel ID."
+            );
+        }
+
+        return id;
+    });
+
+    return [...new Set(normalizedIds)];
+}
+
+
+// ==========================================
+// FORMAT ACTIVITY RESPONSE
+// ==========================================
+
+function formatActivity(activity) {
+
+    const sections =
+        (activity.activity_sections || [])
+            .map(item => item.teams)
+            .filter(Boolean);
+
+    // Preserve compatibility with old activities.
+
+    if (
+        sections.length === 0 &&
+        activity.teams
+    ) {
+
+        sections.push(activity.teams);
+    }
+
+    const personnel =
+        (activity.activity_personnel || [])
+            .map(item => item.personnel)
+            .filter(Boolean);
+
+    return {
+        ...activity,
+
+        team_ids:
+            sections.map(section => section.id),
+
+        personnel_ids:
+            personnel.map(person => person.id),
+
+        sections,
+
+        personnel
+    };
+}
+
+
+// ==========================================
+// API HANDLER
+// ==========================================
+
 export default async function handler(req, res) {
 
     // ==========================================
-    // GET ACTIVITIES
-    // Public read so this can later be reused
-    // by the viewer calendar.
+    // GET ACTIVITIES - PUBLIC
     // ==========================================
 
     if (req.method === "GET") {
@@ -40,21 +160,7 @@ export default async function handler(req, res) {
             let query =
                 supabaseAdmin
                     .from("calendar_activities")
-                    .select(`
-                        id,
-                        title,
-                        activity_date,
-                        end_date,
-                        description,
-                        team_id,
-                        created_at,
-                        updated_at,
-                        teams (
-                            id,
-                            code,
-                            name
-                        )
-                    `)
+                    .select(ACTIVITY_SELECT)
                     .order(
                         "activity_date",
                         {
@@ -65,14 +171,13 @@ export default async function handler(req, res) {
 
             // ==========================================
             // DATE RANGE OVERLAP
-            //
+            // ==========================================
             // Example:
             // Activity: Aug 30 -> Sep 3
             // Calendar: Sep 1 -> Sep 30
             //
-            // The activity must still be returned because
-            // it overlaps September.
-            // ==========================================
+            // The activity must still be returned
+            // because it overlaps September.
 
             if (end) {
 
@@ -106,11 +211,19 @@ export default async function handler(req, res) {
             }
 
 
+            // ==========================================
+            // FORMAT ACTIVITIES
+            // ==========================================
+
+            const activities =
+                (data || []).map(
+                    formatActivity
+                );
+
+
             return res
                 .status(200)
-                .json(
-                    data || []
-                );
+                .json(activities);
 
 
         } catch (error) {
@@ -160,24 +273,95 @@ export default async function handler(req, res) {
                 activityDate,
                 endDate,
                 teamId,
+                teamIds,
+                personnelIds,
                 description
             } = req.body || {};
+
+
+            // ==========================================
+            // NORMALIZE SECTION AND PERSONNEL IDS
+            // ==========================================
+
+            let selectedTeamIds;
+            let selectedPersonnelIds;
+
+            try {
+
+                selectedTeamIds =
+                    normalizeIds(
+
+                        teamIds !== undefined
+
+                            ? teamIds
+
+                            : teamId
+
+                                ? [teamId]
+
+                                : []
+                    );
+
+
+                selectedPersonnelIds =
+                    normalizeIds(
+                        personnelIds === undefined
+                            ? []
+                            : personnelIds
+                    );
+
+            } catch (error) {
+
+                return res
+                    .status(400)
+                    .json({
+                        error:
+                            error.message
+                    });
+            }
 
 
             // ==========================================
             // CHECK OFFICE PERMISSION
             // ==========================================
 
-            if (!canManageOffice(auth, teamId)) {
+            if (
+                auth.profile.role === "office_head"
+            ) {
+
+                if (
+                    selectedTeamIds.length !== 1 ||
+
+                    !canManageOffice(
+                        auth,
+                        selectedTeamIds[0]
+                    )
+                ) {
+
+                    return res
+                        .status(403)
+                        .json({
+                            error:
+                                "You can only create activities for your assigned office."
+                        });
+                }
+
+            } else if (
+                auth.profile.role !== "admin"
+            ) {
 
                 return res
                     .status(403)
                     .json({
                         error:
-                            "You can only create activities for your assigned office."
+                            "Insufficient permissions."
                     });
             }
 
+
+            // ==========================================
+            // CLEAN ACTIVITY VALUES
+            // ==========================================
 
             const cleanTitle =
                 String(title || "")
@@ -214,6 +398,27 @@ export default async function handler(req, res) {
 
 
             // ==========================================
+            // VALIDATE DATE FORMAT
+            // ==========================================
+
+            const datePattern =
+                /^\d{4}-\d{2}-\d{2}$/;
+
+            if (
+                !datePattern.test(cleanDate) ||
+                !datePattern.test(cleanEndDate)
+            ) {
+
+                return res
+                    .status(400)
+                    .json({
+                        error:
+                            "Invalid activity date format."
+                    });
+            }
+
+
+            // ==========================================
             // VALIDATE DATE RANGE
             // ==========================================
 
@@ -232,7 +437,104 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // INSERT ACTIVITY
+            // DETERMINE OFFICE HEAD RESTRICTION
+            // ==========================================
+
+            const officeRestriction =
+                auth.profile.role === "office_head"
+
+                    ? String(auth.profile.team_id)
+
+                    : null;
+
+
+            // ==========================================
+            // SAVE ACTIVITY, SECTIONS AND PERSONNEL
+            // ==========================================
+            // Uses the Supabase database function
+            // to save everything in one transaction.
+
+            const {
+                data: activityId,
+                error: saveError
+            } =
+                await supabaseAdmin
+                    .rpc(
+                        "path_save_activity",
+                        {
+                            p_id:
+                                null,
+
+                            p_title:
+                                cleanTitle,
+
+                            p_start:
+                                cleanDate,
+
+                            p_end:
+                                cleanEndDate,
+
+                            p_description:
+                                cleanNullableValue(
+                                    description
+                                ),
+
+                            p_teams:
+                                selectedTeamIds,
+
+                            p_people:
+                                selectedPersonnelIds,
+
+                            p_office:
+                                officeRestriction
+                        }
+                    );
+
+
+            if (saveError) {
+
+                if (
+                    saveError.message.includes(
+                        "Office access denied"
+                    )
+                ) {
+
+                    return res
+                        .status(403)
+                        .json({
+                            error:
+                                saveError.message
+                        });
+                }
+
+
+                if (
+                    saveError.message.includes(
+                        "Personnel outside selected sections"
+                    ) ||
+
+                    saveError.code === "23503" ||
+
+                    saveError.code === "22007" ||
+
+                    saveError.code === "22008"
+                ) {
+
+                    return res
+                        .status(400)
+                        .json({
+                            error:
+                                "Invalid dates, sections, or personnel selections."
+                        });
+                }
+
+
+                throw saveError;
+            }
+
+
+            // ==========================================
+            // RETRIEVE CREATED ACTIVITY
             // ==========================================
 
             const {
@@ -241,43 +543,11 @@ export default async function handler(req, res) {
             } =
                 await supabaseAdmin
                     .from("calendar_activities")
-                    .insert({
-
-                        title:
-                            cleanTitle,
-
-                        activity_date:
-                            cleanDate,
-
-                        end_date:
-                            cleanEndDate,
-
-                        team_id:
-                            cleanNullableValue(
-                                teamId
-                            ),
-
-                        description:
-                            cleanNullableValue(
-                                description
-                            )
-
-                    })
-                    .select(`
-                        id,
-                        title,
-                        activity_date,
-                        end_date,
-                        description,
-                        team_id,
-                        created_at,
-                        updated_at,
-                        teams (
-                            id,
-                            code,
-                            name
-                        )
-                    `)
+                    .select(ACTIVITY_SELECT)
+                    .eq(
+                        "id",
+                        activityId
+                    )
                     .single();
 
 
@@ -286,9 +556,15 @@ export default async function handler(req, res) {
             }
 
 
+            // ==========================================
+            // RETURN CREATED ACTIVITY
+            // ==========================================
+
             return res
                 .status(201)
-                .json(data);
+                .json(
+                    formatActivity(data)
+                );
 
 
         } catch (error) {

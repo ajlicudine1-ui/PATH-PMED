@@ -30,7 +30,7 @@
 
     <link
         rel="stylesheet"
-        href="/css/calendar.css"
+        href="/css/calendar.css?v=2"
     >
 
     <link
@@ -455,22 +455,57 @@
 
                 <div class="calendar-form-grid">
 
+                    <!-- MULTIPLE SECTION SELECTION -->
                     <div class="form-group">
-
-                        <label for="activityTeam">
-                            Section
-                        </label>
-
-                        <select id="activityTeam">
-                            <option value="">
-                                All PMED / General
-                            </option>
-                        </select>
-
+                        <label for="activityTeamToggle">Section</label>
+                        <div class="activity-multiselect" id="activityTeamDropdown">
+                            <button type="button" class="activity-multiselect-toggle" id="activityTeamToggle" aria-expanded="false" aria-controls="activityTeamPanel">
+                                <span id="activityTeamLabel">All PMED / General</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                            </button>
+                            <div class="activity-multiselect-panel" id="activityTeamPanel" hidden>
+                                <div class="activity-multiselect-options">
+                                    <label class="activity-checkbox-option">
+                                        <input type="checkbox" id="activityAllTeams" checked>
+                                        <span>All PMED / General</span>
+                                    </label>
+                                </div>
+                                <div class="activity-multiselect-divider"></div>
+                                <div class="activity-multiselect-options" id="activityTeamOptions">
+                                    <div class="activity-dropdown-empty">Loading sections...</div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
+                    <!-- MULTIPLE PERSONNEL SELECTION -->
+                    <div class="form-group">
+                        <label for="activityPersonnelToggle">Personnel</label>
+                        <div class="activity-multiselect" id="activityPersonnelDropdown">
+                            <button type="button" class="activity-multiselect-toggle" id="activityPersonnelToggle" aria-expanded="false" aria-controls="activityPersonnelPanel">
+                                <span id="activityPersonnelLabel">Select personnel</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                            </button>
+                            <div class="activity-multiselect-panel" id="activityPersonnelPanel" hidden>
+                                <div class="activity-dropdown-search">
+                                    <input type="search" id="activityPersonnelSearch" placeholder="Search personnel..." aria-label="Search personnel" autocomplete="off">
+                                </div>
+                                <div class="activity-multiselect-options">
+                                    <label class="activity-checkbox-option">
+                                        <input type="checkbox" id="activitySelectAllPersonnel">
+                                        <span>Select all available personnel</span>
+                                    </label>
+                                </div>
+                                <div class="activity-multiselect-divider"></div>
+                                <div class="activity-multiselect-options" id="activityPersonnelOptions">
+                                    <div class="activity-dropdown-empty">Loading personnel...</div>
+                                </div>
+                                <div class="activity-dropdown-footer" id="activityPersonnelCount" aria-live="polite">0 personnel selected</div>
+                            </div>
+                        </div>
+                    </div>
 
-                     <div class="form-group">
+                    <div class="form-group activity-full-width">
 
                         <label for="activityTitle">
                             Activity Title
@@ -691,7 +726,7 @@
 
     <!-- APP SCRIPTS -->
     <script src="/js/sidebar.js"></script>
-    <script src="/js/dashboard.js?v=5"></script>
+    <script src="/js/dashboard.js?v=6"></script>
 
     <script src="/js/calendar-focus.js?v=2"></script>
 </body>

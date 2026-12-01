@@ -109,10 +109,21 @@ const activityDateInput =
     document.getElementById(
         "activityDate"
     );
-const activityTeamInput =
-    document.getElementById(
-        "activityTeam"
-    );
+// Multi-select activity controls
+const activityControl = id => document.getElementById(id);
+let activityTeamChoices = [];
+let activityPeopleChoices = [];
+let selectedTeamIds = [];
+let selectedPersonnelIds = [];
+let activityPersonnelRequest = 0;
+let activityOptionsReady = false;
+let activitySectionsReady = false;
+let activityPersonnelTimer = null;
+let activityPersonnelError = "";
+let activitySaving = false;
+const activityPersonnelCache = new Map();
+let activityModalGeneration = 0;
+
 const activityEndDateInput =
     document.getElementById(
         "activityEndDate"
@@ -178,7 +189,8 @@ function pathCanManageActivity(activity) {
     if (pathIsAdmin()) return true;
     return pathDashboardPermissions?.role === 'office_head' &&
         activity?.team_id != null &&
-        String(activity.team_id) === String(pathDashboardPermissions.team_id);
+        String(activity.team_id) === String(pathDashboardPermissions.team_id) &&
+        (!Array.isArray(activity.team_ids) || activity.team_ids.every(id => String(id) === String(pathDashboardPermissions.team_id)));
 }
 function pathCanCreateActivity() {
     return pathIsAdmin() || (pathDashboardPermissions?.role === 'office_head' && pathDashboardPermissions.team_id != null);
@@ -194,17 +206,12 @@ function applyPathDashboardPermissions() {
     });
 }
 function pathSetActivityOffice() {
-    if (!activityTeamInput || !pathDashboardPermissions) return;
-    if (activityFormMode === "view") { activityTeamInput.disabled = true; return; }
-    if (pathDashboardPermissions.role === 'office_head') {
-        activityTeamInput.value = String(pathDashboardPermissions.team_id);
-        activityTeamInput.disabled = true;
-    } else {
-        activityTeamInput.disabled = false;
+    if (activityFormMode !== "view" && !pathIsAdmin() && pathCanCreateActivity()) {
+        selectedTeamIds = [String(pathDashboardPermissions.team_id)];
     }
+    renderActivitySelections();
 }
 
-// LOAD DASHBOARD
 // ============================================
 async function loadDashboard() {
     try {
@@ -1290,8 +1297,8 @@ function renderCalendar() {
             dayActivities
                 .map(activity => {
                     const teamCode =
-                        activity.teams?.code ||
-                        "";
+                        (activity.sections || []).map(team => team.code).filter(Boolean).join(", ") ||
+                        activity.teams?.code || "";
                     return `
                         <button
                             type="button"
@@ -1390,68 +1397,159 @@ nextMonthBtn?.addEventListener(
 // LOAD ACTIVITY TEAM OPTIONS
 // ============================================
 async function loadActivityTeamOptions() {
-    if (!activityTeamInput) {
-        return;
+    const response = await fetch("/api/teams", { cache: "no-store" });
+    const teams = await response.json();
+    if (!response.ok || !Array.isArray(teams)) {
+        throw new Error(teams.error || "Unable to load sections.");
     }
-    if (activityTeamsLoaded) {
-        return;
-    }
-    if (activityTeamsLoadingPromise) {
-        await activityTeamsLoadingPromise;
-        return;
-    }
-    activityTeamsLoadingPromise =
-        (async () => {
-            try {
-                const response =
-                    await fetch(
-                        "/api/teams",
-                        {
-                            cache: "no-store"
-                        }
-                    );
-                const teams =
-                    await response.json();
-                if (
-                    !response.ok ||
-                    !Array.isArray(teams)
-                ) {
-                    throw new Error(
-                        teams?.error ||
-                        "Unable to load section options."
-                    );
-                }
-                const currentValue =
-                    activityTeamInput.value;
-                activityTeamInput.innerHTML = `
-                    <option value="">
-                        All PMED / General
-                    </option>
-                ` +
-                teams
-                    .map(team => `
-                        <option value="${escapeDashboardHTML(team.id)}">
-                            ${escapeDashboardHTML(team.code)} - ${escapeDashboardHTML(team.name)}
-                        </option>
-                    `)
-                    .join("");
-                activityTeamInput.value =
-                    currentValue;
-                activityTeamsLoaded =
-                    true;
-                pathSetActivityOffice();
-            } catch (error) {
-                console.error(
-                    "Activity team options error:",
-                    error
-                );
-            } finally {
-                activityTeamsLoadingPromise =
-                    null;
-            }
-        })();
-    await activityTeamsLoadingPromise;
+    activityTeamChoices = teams;
 }
+
+function closeActivityDropdowns() {
+    for (const type of ["Team", "Personnel"]) {
+        activityControl(`activity${type}Panel`).hidden = true;
+        activityControl(`activity${type}Toggle`).setAttribute("aria-expanded", "false");
+    }
+}
+
+function renderActivitySelections() {
+    const view = activityFormMode === "view";
+    const teamLocked = view || !pathIsAdmin() || activitySaving;
+    const all = activityControl("activityAllTeams");
+    all.checked = selectedTeamIds.length === 0;
+    all.disabled = teamLocked || !activitySectionsReady;
+    activityControl("activityTeamLabel").textContent = selectedTeamIds.length
+        ? selectedTeamIds.map(id => activityTeamChoices.find(t => String(t.id) === id)?.code || id).join(", ")
+        : "All PMED / General";
+    const teamOptions = activityControl("activityTeamOptions");
+    const teamMarkup = activityTeamChoices
+        .filter(t => !teamLocked || selectedTeamIds.includes(String(t.id)))
+        .map(t => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(t.id)}" ${selectedTeamIds.includes(String(t.id)) ? "checked" : ""} ${teamLocked || !activitySectionsReady ? "disabled" : ""}><span>${escapeDashboardHTML(t.code)} - ${escapeDashboardHTML(t.name)}</span></label>`).join("");
+    if (teamOptions.dataset.renderedMarkup !== teamMarkup) {
+        const focusedValue = teamOptions.contains(document.activeElement) ? document.activeElement.value : null;
+        teamOptions.innerHTML = teamMarkup;
+        teamOptions.dataset.renderedMarkup = teamMarkup;
+        if (focusedValue !== null) Array.from(teamOptions.querySelectorAll("input")).find(input => input.value === focusedValue)?.focus({ preventScroll: true });
+    }
+    const search = activityControl("activityPersonnelSearch").value.toLowerCase();
+    const people = activityPeopleChoices.filter(p => String(p.full_name || "").toLowerCase().includes(search));
+    activityControl("activityPersonnelOptions").innerHTML = people.map(p => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(p.id)}" ${selectedPersonnelIds.includes(String(p.id)) ? "checked" : ""} ${view || activitySaving || !activityOptionsReady ? "disabled" : ""}><span>${escapeDashboardHTML(p.full_name)}</span></label>`).join("") || '<div class="activity-dropdown-empty">No personnel found.</div>';
+    activityControl("activityPersonnelLabel").textContent = selectedPersonnelIds.length ? selectedPersonnelIds.map(id => activityPeopleChoices.find(p => String(p.id) === id)?.full_name || id).join(", ") : "Select personnel";
+    activityControl("activityPersonnelCount").textContent = `${selectedPersonnelIds.length} personnel selected`;
+    const selectAll = activityControl("activitySelectAllPersonnel");
+    selectAll.checked = activityPeopleChoices.length > 0 && activityPeopleChoices.every(p => selectedPersonnelIds.includes(String(p.id)));
+    selectAll.indeterminate = selectedPersonnelIds.length > 0 && !selectAll.checked;
+    selectAll.disabled = view || activitySaving || !activityOptionsReady;
+    if (!view && !activityOptionsReady) {
+        activityControl("activityPersonnelOptions").textContent = activityPersonnelError || "Loading personnel...";
+    }
+    saveActivityBtn.disabled = !activityOptionsReady || view || activitySaving;
+}
+
+function refreshActivityPersonnel(delay = 0) {
+    clearTimeout(activityPersonnelTimer);
+    const request = ++activityPersonnelRequest;
+    const ids = [...selectedTeamIds].sort();
+    const key = ids.join(",");
+    activityOptionsReady = false;
+    activityPersonnelError = "";
+    function applyPeople(people) {
+        if (request !== activityPersonnelRequest) return;
+        activityPeopleChoices = people;
+        selectedPersonnelIds = selectedPersonnelIds.filter(id => people.some(p => String(p.id) === id));
+        activityOptionsReady = true;
+        renderActivitySelections();
+    }
+    if (activityPersonnelCache.has(key)) {
+        applyPeople(activityPersonnelCache.get(key));
+        return;
+    }
+    renderActivitySelections();
+    activityPersonnelTimer = setTimeout(async () => {
+        try {
+            const headers = await getAdminAuthHeaders(false);
+            if (request !== activityPersonnelRequest) return;
+            const response = await fetch(`/api/activity-personnel?teamIds=${encodeURIComponent(key)}`, { headers, cache: "no-store" });
+            const people = await response.json();
+            if (!response.ok || !Array.isArray(people)) throw new Error(people.error || "Unable to load personnel.");
+            if (request !== activityPersonnelRequest) return;
+            activityPersonnelCache.set(key, people);
+            applyPeople(people);
+        } catch (error) {
+            if (request !== activityPersonnelRequest) return;
+            activityPersonnelError = error.message + " Change sections to retry.";
+            renderActivitySelections();
+            console.error(error);
+        }
+    }, delay);
+}
+
+async function prepareActivitySelections(activity = null) {
+    const generation = ++activityModalGeneration;
+    clearTimeout(activityPersonnelTimer);
+    activityPersonnelCache.clear();
+    activitySectionsReady = false;
+    activityPersonnelError = "";
+    activitySaving = false;
+    ++activityPersonnelRequest;
+    activityOptionsReady = false;
+    closeActivityDropdowns();
+    activityControl("activityPersonnelSearch").value = "";
+    selectedTeamIds = (activity?.team_ids || (activity?.team_id != null ? [activity.team_id] : [])).map(String);
+    selectedPersonnelIds = (activity?.personnel_ids || []).map(String);
+    activityPeopleChoices = activity?.personnel || [];
+    pathSetActivityOffice();
+    try {
+        await loadActivityTeamOptions();
+        if (generation !== activityModalGeneration) return;
+        activitySectionsReady = true;
+        if (activityFormMode === "view") renderActivitySelections();
+        else refreshActivityPersonnel();
+    } catch (error) {
+        if (generation === activityModalGeneration) {
+            activityControl("activityTeamOptions").textContent = error.message;
+            console.error(error);
+        }
+    }
+}
+
+for (const type of ["Team", "Personnel"]) {
+    activityControl(`activity${type}Toggle`).addEventListener("click", () => {
+        const panel = activityControl(`activity${type}Panel`);
+        const open = panel.hidden;
+        closeActivityDropdowns();
+        panel.hidden = !open;
+        activityControl(`activity${type}Toggle`).setAttribute("aria-expanded", String(open));
+    });
+}
+document.addEventListener("click", event => {
+    if (!event.target.closest(".activity-multiselect")) closeActivityDropdowns();
+});
+activityControl("activityAllTeams").addEventListener("change", () => {
+    if (!pathIsAdmin() || activityFormMode === "view" || activitySaving || !activitySectionsReady) return;
+    selectedTeamIds = [];
+    refreshActivityPersonnel(300);
+});
+activityControl("activityTeamOptions").addEventListener("change", event => {
+    if (!pathIsAdmin() || activityFormMode === "view" || activitySaving || !activitySectionsReady) return;
+    const input = event.target;
+    if (input.type !== "checkbox") return;
+    selectedTeamIds = input.checked ? [...new Set([...selectedTeamIds, input.value])] : selectedTeamIds.filter(id => id !== input.value);
+    refreshActivityPersonnel(300);
+});
+activityControl("activityPersonnelOptions").addEventListener("change", event => {
+    if (activityFormMode === "view" || activitySaving || !activityOptionsReady || event.target.type !== "checkbox") return;
+    const input = event.target;
+    selectedPersonnelIds = input.checked ? [...new Set([...selectedPersonnelIds, input.value])] : selectedPersonnelIds.filter(id => id !== input.value);
+    renderActivitySelections();
+});
+activityControl("activitySelectAllPersonnel").addEventListener("change", event => {
+    if (activityFormMode === "view" || activitySaving || !activityOptionsReady) return;
+    selectedPersonnelIds = event.target.checked ? activityPeopleChoices.map(p => String(p.id)) : [];
+    renderActivitySelections();
+});
+activityControl("activityPersonnelSearch").addEventListener("input", renderActivitySelections);
+
 // ============================================
 // ACTIVITY MODAL
 // ============================================
@@ -1468,7 +1566,7 @@ function openActivityModalForAdd(
     [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
         if (input) input.disabled = false;
     });
-    pathSetActivityOffice();
+    prepareActivitySelections();
     activityModalTitle.textContent =
         "Add Activity";
     activityModalDescription.textContent =
@@ -1505,8 +1603,6 @@ function openActivityModalForEdit(
         activity.title || "";
     activityDateInput.value =
         activity.activity_date || "";
-    activityTeamInput.value =
-        activity.team_id || "";
     activityEndDateInput.value =
         activity.end_date ||
         activity.activity_date ||
@@ -1527,7 +1623,7 @@ function openActivityModalForEdit(
     [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
         if (input) input.disabled = !editable;
     });
-    pathSetActivityOffice();
+    prepareActivitySelections(activity);
     activityModal?.classList.add(
         "show"
     );
@@ -1535,6 +1631,14 @@ function openActivityModalForEdit(
         "hidden";
 }
 function closeActivityModalWindow() {
+    clearTimeout(activityPersonnelTimer);
+    activityPersonnelCache.clear();
+    activitySectionsReady = false;
+    activitySaving = false;
+    ++activityModalGeneration;
+    ++activityPersonnelRequest;
+    activityOptionsReady = false;
+    closeActivityDropdowns();
     activityModal?.classList.remove(
         "show"
     );
@@ -1560,7 +1664,7 @@ addActivityBtn?.addEventListener(
         );
         // Load section options in the background.
         // The modal opens immediately.
-        loadActivityTeamOptions();
+
     }
 );
 calendarGrid?.addEventListener(
@@ -1607,22 +1711,6 @@ calendarGrid?.addEventListener(
                 activity
             );
             // The Edit modal includes Delete Activity.
-            loadActivityTeamOptions()
-                .then(() => {
-                    if (
-                        activityTeamInput &&
-                        activity.team_id !==
-                            null &&
-                        activity.team_id !==
-                            undefined
-                    ) {
-                        activityTeamInput.value =
-                            String(
-                                activity.team_id
-                            );
-                        pathSetActivityOffice();
-                    }
-                });
             return;
         }
         // Empty date:
@@ -1631,7 +1719,7 @@ calendarGrid?.addEventListener(
         openActivityModalForAdd(
             dayCell.dataset.date
         );
-        loadActivityTeamOptions();
+
     }
 );
 // Keyboard support for every date cell.
@@ -1667,27 +1755,13 @@ calendarGrid?.addEventListener(
                 openActivityModalForEdit(
                     activity
                 );
-                loadActivityTeamOptions()
-                    .then(() => {
-                        if (
-                            activityTeamInput &&
-                            activity.team_id !==
-                                null &&
-                            activity.team_id !==
-                                undefined
-                        ) {
-                            activityTeamInput.value =
-                                String(activity.team_id);
-                            pathSetActivityOffice();
-                        }
-                    });
             }
             return;
         }
         openActivityModalForAdd(
             dayCell.dataset.date
         );
-        loadActivityTeamOptions();
+
     }
 );
 closeActivityModal?.addEventListener(
@@ -1728,9 +1802,9 @@ activityForm?.addEventListener(
         const activityDate =
             activityDateInput
                 .value;
-        const teamId = pathIsAdmin()
-            ? (activityTeamInput.value || null)
-            : pathDashboardPermissions.team_id;
+        if (!activityOptionsReady || activitySaving || saveActivityBtn.disabled) return;
+        const teamIds = [...selectedTeamIds];
+        const personnelIds = [...selectedPersonnelIds];
         const endDate =
             activityEndDateInput
                 .value;
@@ -1757,8 +1831,8 @@ activityForm?.addEventListener(
             return;
         }
         try {
-            saveActivityBtn.disabled =
-                true;
+            activitySaving = true;
+            renderActivitySelections();
             saveActivityBtn.textContent =
                 "Saving...";
             const endpoint =
@@ -1782,7 +1856,8 @@ activityForm?.addEventListener(
                                 title,
                                 activityDate,
                                 endDate,
-                                teamId,
+                                teamIds,
+                                personnelIds,
                                 description
                             })
                     }
@@ -1812,8 +1887,8 @@ activityForm?.addEventListener(
                 error.message
             );
         } finally {
-            saveActivityBtn.disabled =
-                false;
+            activitySaving = false;
+            if (activityModal.classList.contains("show")) renderActivitySelections();
             if (
                 activityFormMode ===
                 "edit"
@@ -1924,6 +1999,4 @@ applyPathDashboardPermissions();
 loadDashboard();
 loadCalendarActivities();
 // Verify the signed-in user's role and assigned office before enabling controls.
-loadPathDashboardPermissions().then(() => {
-    if (pathCanCreateActivity()) loadActivityTeamOptions();
-});
+loadPathDashboardPermissions();

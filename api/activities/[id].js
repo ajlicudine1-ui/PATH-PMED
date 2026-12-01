@@ -8,15 +8,222 @@ import {
 } from "../../lib/requireAuth.js";
 
 
+// ==========================================
+// ACTIVITY SELECT FIELDS
+// ==========================================
+
+const ACTIVITY_SELECT = `
+    id,
+    title,
+    activity_date,
+    end_date,
+    description,
+    team_id,
+    created_at,
+    updated_at,
+    teams (
+        id,
+        code,
+        name
+    ),
+    activity_sections (
+        team_id,
+        teams (
+            id,
+            code,
+            name
+        )
+    ),
+    activity_personnel (
+        personnel_id,
+        personnel (
+            id,
+            full_name,
+            designation,
+            employment_status
+        )
+    )
+`;
+
+
+// ==========================================
+// CLEAN NULLABLE VALUE
+// ==========================================
+
 function cleanNullableValue(value) {
 
     const cleanValue =
-        String(value || "")
+        String(value ?? "")
             .trim();
 
     return cleanValue || null;
 }
 
+
+// ==========================================
+// NORMALIZE MULTIPLE IDS
+// ==========================================
+
+function normalizeIds(values) {
+
+    if (!Array.isArray(values)) {
+
+        throw new Error(
+            "Selections must be provided as an array."
+        );
+    }
+
+    const normalizedIds = values.map(value => {
+
+        const id =
+            String(value ?? "")
+                .trim();
+
+        if (
+            !/^[1-9]\d*$/.test(id) ||
+            BigInt(id) > 9223372036854775807n
+        ) {
+
+            throw new Error(
+                "Invalid section or personnel ID."
+            );
+        }
+
+        return id;
+    });
+
+    return [...new Set(normalizedIds)];
+}
+
+
+// ==========================================
+// FORMAT ACTIVITY RESPONSE
+// ==========================================
+
+function formatActivity(activity) {
+
+    const sections =
+        (activity.activity_sections || [])
+            .map(item => item.teams)
+            .filter(Boolean);
+
+
+    // Preserve compatibility with old activities.
+
+    if (
+        sections.length === 0 &&
+        activity.teams
+    ) {
+
+        sections.push(
+            activity.teams
+        );
+    }
+
+
+    const personnel =
+        (activity.activity_personnel || [])
+            .map(item => item.personnel)
+            .filter(Boolean);
+
+
+    return {
+
+        ...activity,
+
+        team_ids:
+            sections.map(
+                section => section.id
+            ),
+
+        personnel_ids:
+            personnel.map(
+                person => person.id
+            ),
+
+        sections,
+
+        personnel
+
+    };
+}
+
+
+// ==========================================
+// CHECK ACTIVITY PERMISSION
+// ==========================================
+
+function canManageActivity(auth, activity) {
+
+    if (
+        auth?.error ||
+        !auth?.profile ||
+        !activity
+    ) {
+
+        return false;
+    }
+
+
+    // Administrators can manage all activities.
+
+    if (
+        auth.profile.role === "admin"
+    ) {
+
+        return true;
+    }
+
+
+    // Office Heads can only manage activities
+    // exclusively assigned to their own office.
+
+    if (
+        auth.profile.role === "office_head"
+    ) {
+
+        if (
+            !canManageOffice(
+                auth,
+                activity.team_id
+            )
+        ) {
+
+            return false;
+        }
+
+
+        const sectionIds =
+            (activity.activity_sections || [])
+                .map(item =>
+                    String(item.team_id)
+                );
+
+
+        const assignedOffice =
+            String(
+                auth.profile.team_id
+            );
+
+
+        return (
+            sectionIds.length === 0 ||
+
+            (
+                sectionIds.length === 1 &&
+                sectionIds[0] === assignedOffice
+            )
+        );
+    }
+
+
+    return false;
+}
+
+
+// ==========================================
+// API HANDLER
+// ==========================================
 
 export default async function handler(req, res) {
 
@@ -25,13 +232,20 @@ export default async function handler(req, res) {
     } = req.query;
 
 
-    if (!id) {
+    // ==========================================
+    // VALIDATE ACTIVITY ID
+    // ==========================================
+
+    if (
+        typeof id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ) {
 
         return res
             .status(400)
             .json({
                 error:
-                    "Activity ID is required."
+                    "A valid activity ID is required."
             });
     }
 
@@ -50,21 +264,7 @@ export default async function handler(req, res) {
             } =
                 await supabaseAdmin
                     .from("calendar_activities")
-                    .select(`
-                        id,
-                        title,
-                        activity_date,
-                        end_date,
-                        description,
-                        team_id,
-                        created_at,
-                        updated_at,
-                        teams (
-                            id,
-                            code,
-                            name
-                        )
-                    `)
+                    .select(ACTIVITY_SELECT)
                     .eq(
                         "id",
                         id
@@ -73,19 +273,31 @@ export default async function handler(req, res) {
 
 
             if (error) {
+
                 throw error;
             }
 
+
             if (!data) {
-                return res.status(404).json({
-                    error: "Activity not found."
-                });
+
+                return res
+                    .status(404)
+                    .json({
+                        error:
+                            "Activity not found."
+                    });
             }
 
 
+            // ==========================================
+            // RETURN FORMATTED ACTIVITY
+            // ==========================================
+
             return res
                 .status(200)
-                .json(data);
+                .json(
+                    formatActivity(data)
+                );
 
 
         } catch (error) {
@@ -107,7 +319,8 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // UPDATE ACTIVITY - ADMIN AND OFFICE HEAD
+    // UPDATE ACTIVITY
+    // ADMIN AND OFFICE HEAD
     // ==========================================
 
     if (req.method === "PUT") {
@@ -130,53 +343,166 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // CHECK CURRENT ACTIVITY'S OFFICE
+            // GET CURRENT ACTIVITY
             // ==========================================
 
             const {
                 data: currentActivity,
                 error: lookupError
-            } = await supabaseAdmin
-                .from("calendar_activities")
-                .select("id, team_id")
-                .eq("id", id)
-                .maybeSingle();
+            } =
+                await supabaseAdmin
+                    .from("calendar_activities")
+                    .select(ACTIVITY_SELECT)
+                    .eq(
+                        "id",
+                        id
+                    )
+                    .maybeSingle();
+
 
             if (lookupError) {
+
                 throw lookupError;
             }
 
+
             if (!currentActivity) {
-                return res.status(404).json({
-                    error: "Activity not found."
-                });
+
+                return res
+                    .status(404)
+                    .json({
+                        error:
+                            "Activity not found."
+                    });
             }
 
-            if (!canManageOffice(auth, currentActivity.team_id)) {
-                return res.status(403).json({
-                    error: "You cannot edit activities in this office."
-                });
+
+            // ==========================================
+            // CHECK CURRENT ACTIVITY PERMISSION
+            // ==========================================
+
+            if (
+                !canManageActivity(
+                    auth,
+                    currentActivity
+                )
+            ) {
+
+                return res
+                    .status(403)
+                    .json({
+                        error:
+                            "You cannot edit activities outside your assigned office."
+                    });
             }
 
+
+            // ==========================================
+            // GET REQUEST VALUES
+            // ==========================================
 
             const {
                 title,
                 activityDate,
                 endDate,
                 teamId,
+                teamIds,
+                personnelIds,
                 description
             } = req.body || {};
 
-            const targetTeamId = cleanNullableValue(teamId);
 
-            // Check the destination office too, so an Office Head
-            // cannot transfer an activity to another office.
-            if (!canManageOffice(auth, targetTeamId)) {
-                return res.status(403).json({
-                    error: "You cannot move activities to this office."
-                });
+            // ==========================================
+            // GET EXISTING SELECTIONS
+            // ==========================================
+
+            const existingActivity =
+                formatActivity(
+                    currentActivity
+                );
+
+
+            // ==========================================
+            // NORMALIZE SECTION AND PERSONNEL IDS
+            // ==========================================
+
+            let selectedTeamIds;
+            let selectedPersonnelIds;
+
+
+            try {
+
+                selectedTeamIds =
+                    normalizeIds(
+
+                        teamIds !== undefined
+
+                            ? teamIds
+
+                            : teamId !== undefined
+
+                                ? (
+                                    teamId
+                                        ? [teamId]
+                                        : []
+                                )
+
+                                : existingActivity.team_ids
+                    );
+
+
+                selectedPersonnelIds =
+                    normalizeIds(
+
+                        personnelIds !== undefined
+
+                            ? personnelIds
+
+                            : existingActivity.personnel_ids
+                    );
+
+
+            } catch (error) {
+
+                return res
+                    .status(400)
+                    .json({
+                        error:
+                            error.message
+                    });
             }
 
+
+            // ==========================================
+            // CHECK DESTINATION OFFICE
+            // ==========================================
+
+            if (
+                auth.profile.role === "office_head"
+            ) {
+
+                if (
+                    selectedTeamIds.length !== 1 ||
+
+                    !canManageOffice(
+                        auth,
+                        selectedTeamIds[0]
+                    )
+                ) {
+
+                    return res
+                        .status(403)
+                        .json({
+                            error:
+                                "You can only assign activities to your own office."
+                        });
+                }
+            }
+
+
+            // ==========================================
+            // CLEAN ACTIVITY VALUES
+            // ==========================================
 
             const cleanTitle =
                 String(title || "")
@@ -213,6 +539,28 @@ export default async function handler(req, res) {
 
 
             // ==========================================
+            // VALIDATE DATE FORMAT
+            // ==========================================
+
+            const datePattern =
+                /^\d{4}-\d{2}-\d{2}$/;
+
+
+            if (
+                !datePattern.test(cleanDate) ||
+                !datePattern.test(cleanEndDate)
+            ) {
+
+                return res
+                    .status(400)
+                    .json({
+                        error:
+                            "Invalid activity date format."
+                    });
+            }
+
+
+            // ==========================================
             // VALIDATE DATE RANGE
             // ==========================================
 
@@ -231,65 +579,157 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // UPDATE ACTIVITY
+            // DETERMINE OFFICE HEAD RESTRICTION
             // ==========================================
 
-            let updateQuery = supabaseAdmin
-                .from("calendar_activities")
-                .update({
-                    title: cleanTitle,
-                    activity_date: cleanDate,
-                    end_date: cleanEndDate,
-                    team_id: targetTeamId,
-                    description: cleanNullableValue(description),
-                    updated_at: new Date().toISOString()
-                })
-                .eq("id", id);
+            const officeRestriction =
+                auth.profile.role === "office_head"
 
-            // Scope the write itself, not only the prior read.
-            if (auth.profile?.role === "office_head") {
-                updateQuery = updateQuery.eq(
-                    "team_id",
-                    auth.profile.team_id
-                );
+                    ? String(
+                        auth.profile.team_id
+                    )
+
+                    : null;
+
+
+            // ==========================================
+            // UPDATE ACTIVITY, SECTIONS AND PERSONNEL
+            // ==========================================
+            // All changes are saved in one transaction.
+
+            const {
+                data: updatedActivityId,
+                error: updateError
+            } =
+                await supabaseAdmin
+                    .rpc(
+                        "path_save_activity",
+                        {
+
+                            p_id:
+                                id,
+
+                            p_title:
+                                cleanTitle,
+
+                            p_start:
+                                cleanDate,
+
+                            p_end:
+                                cleanEndDate,
+
+                            p_description:
+                                cleanNullableValue(
+                                    description
+                                ),
+
+                            p_teams:
+                                selectedTeamIds,
+
+                            p_people:
+                                selectedPersonnelIds,
+
+                            p_office:
+                                officeRestriction
+
+                        }
+                    );
+
+
+            // ==========================================
+            // HANDLE UPDATE ERRORS
+            // ==========================================
+
+            if (updateError) {
+
+                if (
+                    updateError.message.includes(
+                        "Office access denied"
+                    )
+                ) {
+
+                    return res
+                        .status(403)
+                        .json({
+                            error:
+                                updateError.message
+                        });
+                }
+
+
+                if (
+                    updateError.message.includes(
+                        "Activity not found"
+                    )
+                ) {
+
+                    return res
+                        .status(404)
+                        .json({
+                            error:
+                                "Activity not found."
+                        });
+                }
+
+
+                if (
+                    updateError.message.includes(
+                        "Personnel outside selected sections"
+                    ) ||
+
+                    updateError.code === "23503" ||
+
+                    updateError.code === "22007" ||
+
+                    updateError.code === "22008"
+                ) {
+
+                    return res
+                        .status(400)
+                        .json({
+                            error:
+                                "Invalid dates, sections, or personnel selections."
+                        });
+                }
+
+
+                throw updateError;
             }
+
+
+            // ==========================================
+            // RETRIEVE UPDATED ACTIVITY
+            // ==========================================
 
             const {
                 data,
                 error
-            } = await updateQuery
-                .select(`
-                    id,
-                    title,
-                    activity_date,
-                    end_date,
-                    description,
-                    team_id,
-                    created_at,
-                    updated_at,
-                    teams (
-                        id,
-                        code,
-                        name
+            } =
+                await supabaseAdmin
+                    .from("calendar_activities")
+                    .select(ACTIVITY_SELECT)
+                    .eq(
+                        "id",
+                        updatedActivityId
                     )
-                `)
-                .maybeSingle();
+                    .single();
 
 
             if (error) {
+
                 throw error;
             }
 
-            if (!data) {
-                return res.status(409).json({
-                    error: "Activity could not be updated. Its office may have changed."
-                });
-            }
 
+            // ==========================================
+            // RETURN UPDATED ACTIVITY
+            // ==========================================
 
             return res
                 .status(200)
-                .json(data);
+                .json(
+                    formatActivity(data)
+                );
 
 
         } catch (error) {
@@ -311,7 +751,8 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // DELETE ACTIVITY - ADMIN AND OFFICE HEAD
+    // DELETE ACTIVITY
+    // ADMIN AND OFFICE HEAD
     // ==========================================
 
     if (req.method === "DELETE") {
@@ -334,72 +775,141 @@ export default async function handler(req, res) {
 
 
             // ==========================================
-            // CHECK CURRENT ACTIVITY'S OFFICE
+            // GET CURRENT ACTIVITY
             // ==========================================
 
             const {
                 data: currentActivity,
                 error: lookupError
-            } = await supabaseAdmin
-                .from("calendar_activities")
-                .select("id, team_id")
-                .eq("id", id)
-                .maybeSingle();
+            } =
+                await supabaseAdmin
+                    .from("calendar_activities")
+                    .select(`
+                        id,
+                        team_id,
+                        activity_sections (
+                            team_id
+                        )
+                    `)
+                    .eq(
+                        "id",
+                        id
+                    )
+                    .maybeSingle();
+
 
             if (lookupError) {
+
                 throw lookupError;
             }
 
+
             if (!currentActivity) {
-                return res.status(404).json({
-                    error: "Activity not found."
-                });
+
+                return res
+                    .status(404)
+                    .json({
+                        error:
+                            "Activity not found."
+                    });
             }
 
-            if (!canManageOffice(auth, currentActivity.team_id)) {
-                return res.status(403).json({
-                    error: "You cannot delete activities in this office."
-                });
+
+            // ==========================================
+            // CHECK DELETE PERMISSION
+            // ==========================================
+
+            if (
+                !canManageActivity(
+                    auth,
+                    currentActivity
+                )
+            ) {
+
+                return res
+                    .status(403)
+                    .json({
+                        error:
+                            "You cannot delete activities outside your assigned office."
+                    });
             }
 
 
-            let deleteQuery = supabaseAdmin
-                .from("calendar_activities")
-                .delete()
-                .eq("id", id);
+            // ==========================================
+            // DELETE ACTIVITY
+            // ==========================================
+            // Related sections and personnel are
+            // automatically deleted by ON DELETE CASCADE.
+            //
+            // Actual personnel and team records
+            // will not be deleted.
 
-            // Protect the write if the activity was reassigned.
-            if (auth.profile?.role === "office_head") {
-                deleteQuery = deleteQuery.eq(
-                    "team_id",
-                    auth.profile.team_id
-                );
+            let deleteQuery =
+                supabaseAdmin
+                    .from("calendar_activities")
+                    .delete()
+                    .eq(
+                        "id",
+                        id
+                    );
+
+
+            // ==========================================
+            // PROTECT OFFICE HEAD DELETE
+            // ==========================================
+
+            if (
+                auth.profile.role === "office_head"
+            ) {
+
+                deleteQuery =
+                    deleteQuery.eq(
+
+                        "team_id",
+
+                        auth.profile.team_id
+
+                    );
             }
+
 
             const {
                 data: deletedActivity,
                 error
-            } = await deleteQuery
-                .select("id")
-                .maybeSingle();
+            } =
+                await deleteQuery
+                    .select("id")
+                    .maybeSingle();
 
 
             if (error) {
+
                 throw error;
             }
 
+
             if (!deletedActivity) {
-                return res.status(409).json({
-                    error: "Activity could not be deleted. Its office may have changed."
-                });
+
+                return res
+                    .status(409)
+                    .json({
+                        error:
+                            "Activity could not be deleted. Its office may have changed."
+                    });
             }
 
+
+            // ==========================================
+            // RETURN SUCCESS
+            // ==========================================
 
             return res
                 .status(200)
                 .json({
+
                     success:
                         true
+
                 });
 
 
@@ -429,6 +939,6 @@ export default async function handler(req, res) {
         .status(405)
         .json({
             error:
-                "Method not allowed"
+                "Method not allowed."
         });
 }

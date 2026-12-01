@@ -720,8 +720,10 @@ function renderViewerCalendar() {
                 .map(activity => {
 
                     const teamCode =
-                        activity.teams?.code ||
-                        "";
+                        getViewerActivitySections(activity)
+                            .map(section => section.code || section.name)
+                            .filter(Boolean)
+                            .join(", ") || "All";
 
 
                     return `
@@ -842,6 +844,48 @@ viewerNextMonthBtn?.addEventListener(
 // VIEW ACTIVITY DETAILS
 // ============================================
 
+// Resolve new multi-section data, with legacy single-section fallback.
+function getViewerActivitySections(activity) {
+    const sections = Array.isArray(activity.sections)
+        ? activity.sections
+        : (activity.activity_sections || []).map(item => item.teams);
+    const valid = sections.filter(Boolean);
+    return valid.length ? valid : (activity.teams ? [activity.teams] : []);
+}
+
+// Insert a read-only personnel field without changing index.html.
+function renderViewerActivityPersonnel(activity) {
+    const details = viewerActivityModal?.querySelector(".viewer-activity-details");
+    if (!details) return;
+
+    let value = details.querySelector("#viewerActivityPersonnel");
+    if (!value) {
+        const field = document.createElement("div");
+        field.className = "viewer-activity-detail viewer-activity-detail-full";
+        const label = document.createElement("span");
+        label.textContent = "Assigned Personnel";
+        value = document.createElement("p");
+        value.id = "viewerActivityPersonnel";
+        value.style.whiteSpace = "pre-wrap";
+        field.append(label, value);
+        const description = viewerActivityDescription?.closest(".viewer-activity-detail");
+        if (description?.parentElement === details) {
+            details.insertBefore(field, description);
+        } else {
+            details.appendChild(field);
+        }
+    }
+    const personnel = Array.isArray(activity.personnel)
+        ? activity.personnel
+        : (activity.activity_personnel || []).map(item => item.personnel);
+    const unique = new Map();
+    personnel.filter(person => person?.full_name).forEach(person => {
+        unique.set(String(person.id ?? person.full_name), person.full_name);
+    });
+    value.textContent = [...unique.values()].sort((a, b) => a.localeCompare(b)).join("\n")
+        || "No personnel assigned.";
+}
+
 function openViewerActivityModal(activity) {
 
     if (!activity) {
@@ -865,9 +909,12 @@ function openViewerActivityModal(activity) {
 
 
     viewerActivitySection.textContent =
-        activity.teams?.code
-            ? `${activity.teams.code} - ${activity.teams.name || ""}`
-            : "All PMED / General";
+        getViewerActivitySections(activity)
+            .map(section => [section.code, section.name].filter(Boolean).join(" - "))
+            .filter(Boolean)
+            .join(", ") || "All PMED / General";
+
+    renderViewerActivityPersonnel(activity);
 
 
     viewerActivityDescription.textContent =
@@ -947,7 +994,7 @@ viewerCalendarGrid?.addEventListener(
 
         const activityTarget =
             event.target.closest(
-                ".calendar-day-has-activity[data-activity-id]"
+                "[data-activity-id]"
             );
 
 

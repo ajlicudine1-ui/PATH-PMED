@@ -727,3 +727,174 @@
     color:
         #ffffff !important;
 }
+
+
+/* =========================================
+   ACTIVITY SECTION AND PERSONNEL DROPDOWNS
+========================================= */
+
+#activityModal .calendar-modal-card {
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.calendar-form-grid .activity-full-width {
+    grid-column: 1 / -1;
+}
+
+#activityModal .activity-multiselect {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+#activityModal .activity-multiselect-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    box-sizing: border-box;
+    border: 1px solid #d0d5dd;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1d2939;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#activityModal .activity-multiselect-toggle span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#activityModal .activity-multiselect-toggle svg {
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+#activityModal .activity-multiselect-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+#activityModal .activity-multiselect-toggle:focus-visible,
+#activityModal .activity-multiselect-toggle[aria-expanded="true"] {
+    border-color: var(--green);
+    outline: 2px solid var(--green-soft);
+}
+
+#activityModal .activity-multiselect-toggle:disabled {
+    background: #f8faf9;
+    color: #667085;
+    cursor: not-allowed;
+}
+
+/* Keep panels in the form flow to avoid clipping inside the modal. */
+#activityModal .activity-multiselect-panel {
+    margin-top: 6px;
+    padding: 8px;
+    border: 1px solid #d0d5dd;
+    border-radius: 10px;
+    background: #ffffff;
+    box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+}
+
+#activityModal .activity-multiselect-panel[hidden] {
+    display: none !important;
+}
+
+#activityModal .activity-multiselect-options {
+    max-height: 220px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+#activityModal .form-group .activity-checkbox-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 9px 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 400;
+    color: #344054;
+    cursor: pointer;
+}
+
+#activityModal .activity-checkbox-option:hover {
+    background: var(--green-soft);
+}
+
+#activityModal .activity-checkbox-option span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Override the existing full-width, 52px form input rules. */
+#activityModal .form-group .activity-checkbox-option input[type="checkbox"] {
+    appearance: auto;
+    width: 17px !important;
+    max-width: 17px !important;
+    min-width: 17px;
+    height: 17px !important;
+    min-height: 17px;
+    padding: 0;
+    margin: 0;
+    flex: 0 0 17px;
+    accent-color: var(--green);
+    cursor: pointer;
+}
+
+#activityModal .activity-checkbox-option input:disabled {
+    cursor: not-allowed;
+}
+
+#activityModal .activity-checkbox-option input:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+#activityModal .activity-multiselect-divider {
+    height: 1px;
+    margin: 6px 0;
+    background: #e5e7eb;
+}
+
+#activityModal .activity-dropdown-search {
+    padding: 2px 2px 8px;
+}
+
+#activityModal .form-group .activity-dropdown-search input {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+    border-radius: 8px;
+}
+
+#activityModal .activity-dropdown-empty {
+    padding: 14px 8px;
+    color: #667085;
+    font-size: 13px;
+    text-align: center;
+}
+
+#activityModal .activity-dropdown-footer {
+    margin-top: 8px;
+    padding: 10px 8px 2px;
+    border-top: 1px solid #e5e7eb;
+    color: var(--green-dark);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+@media (max-width: 900px) {
+    #activityModal .activity-multiselect-options {
+        max-height: 180px;
+    }
+}
