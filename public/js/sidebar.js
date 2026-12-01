@@ -160,13 +160,23 @@ async function loadAdminSidebar() {
 
     }
 
-    await showManageUsersForAdmin(sidebarContainer);
-
     setAdminActiveItem();
 
     restoreSidebarScrollPosition();
 
-    await refreshAdminTeams();
+    // Load public section data and verify admin-only navigation in parallel.
+
+    await Promise.all([
+
+        refreshAdminTeams(),
+
+        showManageUsersForAdmin(sidebarContainer)
+
+    ]);
+
+    setAdminActiveItem();
+
+    restoreSidebarScrollPosition();
 
 }
 

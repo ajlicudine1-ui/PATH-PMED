@@ -48,8 +48,29 @@ body {
    ADMIN AUTH VISIBILITY
 ========================================= */
 
-body.admin-page {
+body.admin-page:not(.auth-ready) {
     visibility: hidden;
+}
+
+body.admin-page:not(.auth-ready)::before {
+    content: "Loading P.A.T.H...";
+
+    visibility: visible;
+
+    position: fixed;
+    inset: 0;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: var(--background);
+    color: var(--green-dark);
+
+    font-size: 16px;
+    font-weight: 600;
+
+    z-index: 9999;
 }
 
 body.admin-page.auth-ready {
