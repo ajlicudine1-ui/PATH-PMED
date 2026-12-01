@@ -1,226 +1,213 @@
 // ============================================
 // PATH - DASHBOARD
 // ============================================
-
-
 // ============================================
 // DASHBOARD ELEMENTS
 // ============================================
-
 const permanentPersonnelElement =
     document.getElementById("permanentPersonnel");
-
 const contractualPersonnelElement =
     document.getElementById("contractualPersonnel");
-
 const jobOrderPersonnelElement =
     document.getElementById("jobOrderPersonnel");
-
 const totalTeamsElement =
     document.getElementById("totalTeams");
-
 const totalAssignmentsElement =
     document.getElementById("totalAssignments");
-
 const dashboardTableBody =
     document.getElementById("dashboardTableBody");
-
 const dashboardEmploymentStatusFilter =
     document.getElementById(
         "dashboardEmploymentStatusFilter"
     );
-
-
 // ============================================
 // VIEW ELEMENTS
 // ============================================
-
 const manageSectionsBtn =
     document.getElementById("manageSectionsBtn");
-
 const recentAssignmentsView =
     document.getElementById("recentAssignmentsView");
-
 const manageSectionsView =
     document.getElementById("manageSectionsView");
-
 const sectionsTableBody =
     document.getElementById("sectionsTableBody");
-
-
 // ============================================
 // SECTION FORM ELEMENTS
 // ============================================
-
 const addSectionBtn =
     document.getElementById("addSectionBtn");
-
 const sectionModal =
     document.getElementById("sectionModal");
-
 const sectionModalTitle =
     document.getElementById("sectionModalTitle");
-
 const sectionModalDescription =
     document.getElementById("sectionModalDescription");
-
 const closeSectionModal =
     document.getElementById("closeSectionModal");
-
 const cancelSection =
     document.getElementById("cancelSection");
-
 const sectionForm =
     document.getElementById("sectionForm");
-
 const sectionCodeInput =
     document.getElementById("sectionCode");
-
 const sectionNameInput =
     document.getElementById("sectionName");
-
 const saveSectionButton =
     document.getElementById("saveSection");
-
-
-
-
 // ============================================
 // CALENDAR ELEMENTS
 // ============================================
-
 const calendarGrid =
     document.getElementById(
         "calendarGrid"
     );
-
 const calendarMonthLabel =
     document.getElementById(
         "calendarMonthLabel"
     );
-
 const previousMonthBtn =
     document.getElementById(
         "previousMonthBtn"
     );
-
 const nextMonthBtn =
     document.getElementById(
         "nextMonthBtn"
     );
-
 const addActivityBtn =
     document.getElementById(
         "addActivityBtn"
     );
-
 const activityModal =
     document.getElementById(
         "activityModal"
     );
-
 const activityModalTitle =
     document.getElementById(
         "activityModalTitle"
     );
-
 const activityModalDescription =
     document.getElementById(
         "activityModalDescription"
     );
-
 const closeActivityModal =
     document.getElementById(
         "closeActivityModal"
     );
-
 const cancelActivity =
     document.getElementById(
         "cancelActivity"
     );
-
 const activityForm =
     document.getElementById(
         "activityForm"
     );
-
 const activityTitleInput =
     document.getElementById(
         "activityTitle"
     );
-
 const activityDateInput =
     document.getElementById(
         "activityDate"
     );
-
 const activityTeamInput =
     document.getElementById(
         "activityTeam"
     );
-
 const activityEndDateInput =
     document.getElementById(
         "activityEndDate"
     );
-
 const activityDescriptionInput =
     document.getElementById(
         "activityDescription"
     );
-
 const deleteActivityBtn =
     document.getElementById(
         "deleteActivityBtn"
     );
-
 const saveActivityBtn =
     document.getElementById(
         "saveActivityBtn"
     );
-
-
 // ============================================
 // STATE
 // ============================================
-
 let currentDashboardView =
     "assignments";
-
 let sectionFormMode =
     "add";
-
 let selectedSectionId =
     null;
-
 let calendarCurrentDate =
     new Date();
-
 let calendarActivities = [];
-
 let selectedActivityId =
     null;
-
 let activityFormMode =
     "add";
-
 let activityTeamsLoaded =
     false;
-
 let activityTeamsLoadingPromise =
     null;
-
 let dashboardAssignments = [];
-
-
 // ============================================
+// Office Head access: calendar edits are restricted to the assigned office.
+let pathDashboardPermissions = null;
+let pathDashboardPermissionsReady = false;
+
+async function loadPathDashboardPermissions() {
+    try {
+        const headers = await getAdminAuthHeaders(false);
+        const response = await fetch('/api/me', { headers, cache: 'no-store' });
+        if (!response.ok) throw new Error('Unable to verify office permissions.');
+        const profile = await response.json();
+        if (!['admin', 'office_head'].includes(profile.role)) throw new Error('Access denied.');
+        if (profile.role === 'office_head' && !profile.team_id) throw new Error('Office not assigned.');
+        pathDashboardPermissions = profile;
+    } catch (error) {
+        console.error('Dashboard permissions:', error);
+        pathDashboardPermissions = null; // Fail closed
+    } finally {
+        pathDashboardPermissionsReady = true;
+        applyPathDashboardPermissions();
+    }
+}
+
+function pathIsAdmin() { return pathDashboardPermissions?.role === 'admin'; }
+function pathCanManageActivity(activity) {
+    if (pathIsAdmin()) return true;
+    return pathDashboardPermissions?.role === 'office_head' &&
+        activity?.team_id != null &&
+        String(activity.team_id) === String(pathDashboardPermissions.team_id);
+}
+function pathCanCreateActivity() {
+    return pathIsAdmin() || (pathDashboardPermissions?.role === 'office_head' && pathDashboardPermissions.team_id != null);
+}
+function applyPathDashboardPermissions() {
+    const admin = pathIsAdmin();
+    if (manageSectionsBtn) manageSectionsBtn.hidden = !admin;
+    if (addSectionBtn) addSectionBtn.hidden = !admin;
+    // Keep the original calendar layout and markup intact.
+    if (addActivityBtn) addActivityBtn.hidden = !pathCanCreateActivity();
+    document.querySelectorAll('a[href*="manage-users"], a[href*="users.html"]').forEach(link => {
+        link.hidden = !admin;
+    });
+}
+function pathSetActivityOffice() {
+    if (!activityTeamInput || !pathDashboardPermissions) return;
+    if (activityFormMode === "view") { activityTeamInput.disabled = true; return; }
+    if (pathDashboardPermissions.role === 'office_head') {
+        activityTeamInput.value = String(pathDashboardPermissions.team_id);
+        activityTeamInput.disabled = true;
+    } else {
+        activityTeamInput.disabled = false;
+    }
+}
+
 // LOAD DASHBOARD
 // ============================================
-
 async function loadDashboard() {
-
     try {
-
         const response =
             await fetch(
                 "/api/dashboard",
@@ -228,90 +215,59 @@ async function loadDashboard() {
                     cache: "no-store"
                 }
             );
-
         const data =
             await response.json();
-
-
         if (!response.ok) {
-
             throw new Error(
                 data.error ||
                 "Unable to load dashboard."
             );
         }
-
-
         if (permanentPersonnelElement) {
-
             permanentPersonnelElement.textContent =
                 data.permanentPersonnel ?? 0;
         }
-
-
         if (contractualPersonnelElement) {
-
             contractualPersonnelElement.textContent =
                 data.contractualPersonnel ?? 0;
         }
-
-
         if (jobOrderPersonnelElement) {
-
             jobOrderPersonnelElement.textContent =
                 data.jobOrderPersonnel ?? 0;
         }
-
-
         if (totalTeamsElement) {
-
             totalTeamsElement.textContent =
                 data.totalTeams ?? 0;
         }
-
-
         if (totalAssignmentsElement) {
-
             totalAssignmentsElement.textContent =
                 data.totalAssignments ?? 0;
         }
-
-
         dashboardAssignments =
             Array.isArray(data.assignments)
                 ? data.assignments
                 : [];
-
         applyDashboardEmploymentStatusFilter();
-
     } catch (error) {
-
         console.error(
             "Dashboard error:",
             error
         );
     }
 }
-
-
 // ============================================
 // FILTER BY EMPLOYMENT STATUS
 // ============================================
-
 function applyDashboardEmploymentStatusFilter() {
-
     const selectedStatus =
         String(
             dashboardEmploymentStatusFilter?.value || ""
         )
             .trim()
             .toLowerCase();
-
-
     const filtered =
         dashboardAssignments.filter(
             record => {
-
                 const employmentStatus =
                     String(
                         record.personnel
@@ -320,8 +276,6 @@ function applyDashboardEmploymentStatusFilter() {
                     )
                         .trim()
                         .toLowerCase();
-
-
                 return (
                     !selectedStatus ||
                     employmentStatus ===
@@ -329,60 +283,38 @@ function applyDashboardEmploymentStatusFilter() {
                 );
             }
         );
-
-
     renderDashboardAssignments(
         filtered
     );
 }
-
-
 dashboardEmploymentStatusFilter
     ?.addEventListener(
         "change",
         applyDashboardEmploymentStatusFilter
     );
-
-
-
 // ============================================
 // RENDER ASSIGNMENTS
 // ============================================
-
 function normalizeDashboardPersonName(name) {
-
     return String(name || "")
         .trim()
         .toLowerCase()
         .replace(/[.,]/g, "")
         .replace(/\s+/g, " ");
 }
-
-
 function groupDashboardAssignmentsByPerson(records) {
-
     const groups = new Map();
-
-
     records.forEach(record => {
-
         const personnel =
             record.personnel || {};
-
-
         const fullName =
             personnel.full_name || "";
-
-
         const key =
             normalizeDashboardPersonName(
                 fullName
             ) ||
             `assignment-${record.id}`;
-
-
         if (!groups.has(key)) {
-
             groups.set(
                 key,
                 {
@@ -391,76 +323,52 @@ function groupDashboardAssignmentsByPerson(records) {
                 }
             );
         }
-
-
         groups
             .get(key)
             .records
             .push(record);
     });
-
-
     return Array.from(
         groups.values()
     );
 }
-
-
 function renderDashboardAssignments(records) {
-
     if (!dashboardTableBody) {
         return;
     }
-
-
     if (!records.length) {
-
         dashboardTableBody.innerHTML = `
             <tr>
-
                 <td
                     colspan="4"
                     class="empty-state"
                 >
                     No assignments found.
                 </td>
-
             </tr>
         `;
-
         return;
     }
-
-
     const groupedRecords =
         groupDashboardAssignmentsByPerson(
             records
         );
-
-
     dashboardTableBody.innerHTML =
         groupedRecords
             .map(group => {
-
                 const rowCount =
                     group.records.length;
-
-
                 return group.records
                     .map(
                         (record, index) => {
-
                             const personnel =
                                 record.personnel || {};
-
                             const team =
                                 record.teams || {};
-
                             const designation =
                                 record.designation ||
                                 personnel.designation ||
                                 "";
-
                             const responsiblePersonCell =
                                 index === 0
                                     ? `
@@ -474,31 +382,24 @@ function renderDashboardAssignments(records) {
                                         </td>
                                     `
                                     : "";
-
-
                             return `
                                 <tr>
-
                                     ${responsiblePersonCell}
-
                                     <td>
                                         ${escapeDashboardHTML(
                                             designation
                                         )}
                                     </td>
-
                                     <td>
                                         ${escapeDashboardHTML(
                                             record.functions_activities || ""
                                         )}
                                     </td>
-
                                     <td>
                                         ${escapeDashboardHTML(
                                             team.code || ""
                                         )}
                                     </td>
-
                                 </tr>
                             `;
                         }
@@ -507,92 +408,60 @@ function renderDashboardAssignments(records) {
             })
             .join("");
 }
-
-
 // ============================================
 // SWITCH DASHBOARD VIEW
 // ============================================
-
 manageSectionsBtn?.addEventListener(
     "click",
     async () => {
-
+        if (!pathIsAdmin()) return;
         if (
             currentDashboardView ===
             "assignments"
         ) {
-
             currentDashboardView =
                 "sections";
-
-
             recentAssignmentsView
                 ?.classList
                 .add("hidden");
-
-
             manageSectionsView
                 ?.classList
                 .remove("hidden");
-
-
             manageSectionsBtn.textContent =
                 "Recent Assignments";
-
-
             await loadSections();
-
-
         } else {
-
             currentDashboardView =
                 "assignments";
-
-
             manageSectionsView
                 ?.classList
                 .add("hidden");
-
-
             recentAssignmentsView
                 ?.classList
                 .remove("hidden");
-
-
             manageSectionsBtn.textContent =
                 "Manage Sections";
         }
     }
 );
-
-
 // ============================================
 // LOAD SECTIONS
 // ============================================
-
 async function loadSections() {
-
     if (!sectionsTableBody) {
         return;
     }
-
-
     sectionsTableBody.innerHTML = `
         <tr>
-
             <td
                 colspan="3"
                 class="empty-state"
             >
                 Loading sections...
             </td>
-
         </tr>
     `;
-
-
     try {
-
         const response =
             await fetch(
                 "/api/teams",
@@ -600,50 +469,35 @@ async function loadSections() {
                     cache: "no-store"
                 }
             );
-
-
         const teams =
             await response.json();
-
-
         if (!response.ok) {
-
             throw new Error(
                 teams.error ||
                 "Unable to load sections."
             );
         }
-
-
         if (
             !Array.isArray(teams) ||
             !teams.length
         ) {
-
             sectionsTableBody.innerHTML = `
                 <tr>
-
                     <td
                         colspan="3"
                         class="empty-state"
                     >
                         No sections found.
                     </td>
-
                 </tr>
             `;
-
             return;
         }
-
-
         sectionsTableBody.innerHTML =
             teams
                 .map(team => {
-
                     return `
                         <tr>
-
                             <td>
                                 <strong>
                                     ${escapeDashboardHTML(
@@ -651,17 +505,13 @@ async function loadSections() {
                                     )}
                                 </strong>
                             </td>
-
                             <td>
                                 ${escapeDashboardHTML(
                                     team.name
                                 )}
                             </td>
-
                             <td>
-
                                 <div class="section-actions">
-
                                     <button
                                         type="button"
                                         class="edit-section-button"
@@ -675,8 +525,6 @@ async function loadSections() {
                                     >
                                         Edit
                                     </button>
-
-
                                     <button
                                         type="button"
                                         class="delete-section-button"
@@ -687,22 +535,15 @@ async function loadSections() {
                                     >
                                         Delete
                                     </button>
-
                                 </div>
-
                             </td>
-
                         </tr>
                     `;
                 })
                 .join("");
-
-
     } catch (error) {
-
         sectionsTableBody.innerHTML = `
             <tr>
-
                 <td
                     colspan="3"
                     class="empty-state"
@@ -711,373 +552,229 @@ async function loadSections() {
                         error.message
                     )}
                 </td>
-
             </tr>
         `;
     }
 }
-
-
 // ============================================
 // OPEN ADD SECTION
 // ============================================
-
 addSectionBtn?.addEventListener(
     "click",
     () => {
-
+        if (!pathIsAdmin()) return;
         sectionFormMode =
             "add";
-
         selectedSectionId =
             null;
-
-
         sectionModalTitle.textContent =
             "Add Section";
-
-
         sectionModalDescription.textContent =
             "Add a new PMED section or division.";
-
-
         saveSectionButton.textContent =
             "Save Section";
-
-
         sectionForm.reset();
-
-
         sectionModal.classList.add(
             "show"
         );
-
-
         document.body.style.overflow =
             "hidden";
-
-
         sectionCodeInput.focus();
     }
 );
-
-
 // ============================================
 // OPEN EDIT SECTION
 // ============================================
-
 sectionsTableBody?.addEventListener(
     "click",
     event => {
-
         const editButton =
             event.target.closest(
                 ".edit-section-button"
             );
-
-
-        if (!editButton) {
+        if (!editButton || !pathIsAdmin()) {
             return;
         }
-
-
         sectionFormMode =
             "edit";
-
-
         selectedSectionId =
             editButton.dataset.id;
-
-
         sectionModalTitle.textContent =
             "Edit Section";
-
-
         sectionModalDescription.textContent =
             "Update the PMED section information.";
-
-
         sectionCodeInput.value =
             editButton.dataset.code || "";
-
-
         sectionNameInput.value =
             editButton.dataset.name || "";
-
-
         saveSectionButton.textContent =
             "Save Changes";
-
-
         sectionModal.classList.add(
             "show"
         );
-
-
         document.body.style.overflow =
             "hidden";
-
-
         sectionCodeInput.focus();
     }
 );
-
-
 // ============================================
 // CLOSE MODAL
 // ============================================
-
 function closeSectionModalWindow() {
-
     sectionModal?.classList.remove(
         "show"
     );
-
-
     document.body.style.overflow =
         "";
-
-
     sectionForm?.reset();
-
-
     sectionFormMode =
         "add";
-
-
     selectedSectionId =
         null;
-
-
     if (saveSectionButton) {
-
         saveSectionButton.disabled =
             false;
-
         saveSectionButton.textContent =
             "Save Section";
     }
 }
-
-
 closeSectionModal?.addEventListener(
     "click",
     closeSectionModalWindow
 );
-
-
 cancelSection?.addEventListener(
     "click",
     closeSectionModalWindow
 );
-
-
 sectionModal?.addEventListener(
     "click",
     event => {
-
         if (
             event.target ===
             sectionModal
         ) {
-
             closeSectionModalWindow();
         }
     }
 );
-
-
 // ============================================
 // ADD / UPDATE SECTION
 // ============================================
-
 sectionForm?.addEventListener(
     "submit",
     async event => {
-
         event.preventDefault();
-
-
+        if (!pathIsAdmin()) return;
         const code =
             sectionCodeInput
                 .value
                 .trim()
                 .toUpperCase();
-
-
         const name =
             sectionNameInput
                 .value
                 .trim();
-
-
         if (!code || !name) {
-
             alert(
                 "Please complete all required fields."
             );
-
             return;
         }
-
-
         try {
-
             saveSectionButton.disabled =
                 true;
-
-
             saveSectionButton.textContent =
                 sectionFormMode === "edit"
                     ? "Saving..."
                     : "Saving...";
-
-
             let endpoint =
                 "/api/teams";
-
-
             let method =
                 "POST";
-
-
             if (
                 sectionFormMode === "edit"
             ) {
-
                 endpoint =
                     `/api/teams/${selectedSectionId}`;
-
                 method =
                     "PUT";
             }
-
-
             const headers =
                 await getAdminAuthHeaders();
-
-
             const response =
                 await fetch(
                     endpoint,
                     {
                         method,
-
                         headers,
-
                         body: JSON.stringify({
                             code,
                             name
                         })
                     }
                 );
-
-
             const result =
                 await response.json();
-
-
             if (!response.ok) {
-
                 throw new Error(
                     result.error ||
                     "Unable to save section."
                 );
             }
-
-
             closeSectionModalWindow();
-
-
             await refreshSidebarAfterSectionChange();
-
-
             await loadDashboard();
-
-
             if (
                 currentDashboardView ===
                 "sections"
             ) {
-
                 await loadSections();
             }
-
-
         } catch (error) {
-
             console.error(
                 "Save section error:",
                 error
             );
-
-
             alert(
                 error.message
             );
-
-
         } finally {
-
             saveSectionButton.disabled =
                 false;
         }
     }
 );
-
-
 // ============================================
 // DELETE SECTION
 // ============================================
-
 sectionsTableBody?.addEventListener(
     "click",
     async event => {
-
         const deleteButton =
             event.target.closest(
                 ".delete-section-button"
             );
-
-
-        if (!deleteButton) {
+        if (!deleteButton || !pathIsAdmin()) {
             return;
         }
-
-
         const id =
             deleteButton.dataset.id;
-
-
         const code =
             deleteButton.dataset.code;
-
-
         const confirmed =
             confirm(
                 `Are you sure you want to delete ${code}?`
             );
-
-
         if (!confirmed) {
             return;
         }
-
-
         try {
-
             deleteButton.disabled =
                 true;
-
-
             deleteButton.textContent =
                 "Deleting...";
-
-
             const headers =
                 await getAdminAuthHeaders(false);
-
-
             const response =
                 await fetch(
                     `/api/teams/${id}`,
@@ -1086,62 +783,37 @@ sectionsTableBody?.addEventListener(
                         headers
                     }
                 );
-
-
             const result =
                 await response.json();
-
-
             if (!response.ok) {
-
                 throw new Error(
                     result.error ||
                     "Unable to delete section."
                 );
             }
-
-
             await refreshSidebarAfterSectionChange();
-
-
             await loadDashboard();
-
-
             await loadSections();
-
-
         } catch (error) {
-
             console.error(
                 "Delete section error:",
                 error
             );
-
-
             alert(
                 error.message
             );
-
-
             deleteButton.disabled =
                 false;
-
-
             deleteButton.textContent =
                 "Delete";
         }
     }
 );
-
-
 // ============================================
 // REFRESH SIDEBAR
 // ============================================
-
 async function refreshSidebarAfterSectionChange() {
-
     try {
-
         const response =
             await fetch(
                 "/api/teams",
@@ -1149,65 +821,43 @@ async function refreshSidebarAfterSectionChange() {
                     cache: "no-store"
                 }
             );
-
-
         const teams =
             await response.json();
-
-
         if (
             response.ok &&
             Array.isArray(teams)
         ) {
-
             localStorage.setItem(
                 "path_sidebar_teams",
                 JSON.stringify(teams)
             );
         }
-
-
         if (
             typeof refreshAdminTeams ===
             "function"
         ) {
-
             await refreshAdminTeams();
-
         } else if (
             typeof loadAdminSidebar ===
             "function"
         ) {
-
             await loadAdminSidebar();
         }
-
-
     } catch (error) {
-
         console.error(
             "Sidebar refresh error:",
             error
         );
     }
 }
-
-
-
-
 // ============================================
 // CALENDAR HELPERS
 // ============================================
-
 function padCalendarNumber(value) {
-
     return String(value)
         .padStart(2, "0");
 }
-
-
 function formatCalendarDate(date) {
-
     return [
         date.getFullYear(),
         padCalendarNumber(
@@ -1218,94 +868,65 @@ function formatCalendarDate(date) {
         )
     ].join("-");
 }
-
-
 function getCalendarMonthRange() {
-
     const year =
         calendarCurrentDate
             .getFullYear();
-
     const month =
         calendarCurrentDate
             .getMonth();
-
-
     const firstDay =
         new Date(
             year,
             month,
             1
         );
-
     const lastDay =
         new Date(
             year,
             month + 1,
             0
         );
-
-
     return {
         start:
             formatCalendarDate(
                 firstDay
             ),
-
         end:
             formatCalendarDate(
                 lastDay
             )
     };
 }
-
-
 function formatActivityTime(value) {
-
     if (!value) {
         return "";
     }
-
-
     const parts =
         String(value)
             .split(":");
-
-
     if (parts.length < 2) {
         return value;
     }
-
-
     const hour =
         Number(parts[0]);
-
     const minute =
         parts[1];
-
     const suffix =
         hour >= 12
             ? "PM"
             : "AM";
-
     const displayHour =
         hour % 12 || 12;
-
-
     return (
         `${displayHour}:${minute} ${suffix}`
     );
 }
-
-
-
 // ============================================
 // CALENDAR LOADING STATE
 // Keeps the calendar visible while activities load.
 // ============================================
-
 function ensureCalendarLoadingStyles() {
-
     if (
         document.getElementById(
             "pathCalendarLoadingStyles"
@@ -1313,85 +934,60 @@ function ensureCalendarLoadingStyles() {
     ) {
         return;
     }
-
-
     const style =
         document.createElement(
             "style"
         );
-
-
     style.id =
         "pathCalendarLoadingStyles";
-
-
     style.textContent = `
         .calendar-grid.calendar-grid-loading {
             position: relative;
             min-height: 300px;
         }
-
         .calendar-loading-overlay {
             position: absolute;
             inset: 0;
             z-index: 20;
-
             display: flex;
             align-items: center;
             justify-content: center;
-
             background:
                 rgba(248, 252, 249, 0.76);
-
             backdrop-filter:
                 blur(1px);
-
             pointer-events: none;
         }
-
         .calendar-loading-box {
             display: inline-flex;
             align-items: center;
             gap: 10px;
-
             padding: 10px 16px;
-
             background: #ffffff;
-
             border:
                 1px solid #cfe3d5;
-
             border-radius: 999px;
-
             color: #14532d;
-
             font-size: 12px;
             font-weight: 700;
-
             box-shadow:
                 0 6px 18px
                 rgba(20, 83, 45, 0.10);
         }
-
         .calendar-loading-spinner {
             width: 16px;
             height: 16px;
-
             border:
                 2px solid #d8eadf;
-
             border-top-color:
                 #1f7a45;
-
             border-radius: 50%;
-
             animation:
                 pathCalendarSpin
                 0.8s
                 linear
                 infinite;
         }
-
         @keyframes pathCalendarSpin {
             to {
                 transform:
@@ -1399,115 +995,74 @@ function ensureCalendarLoadingStyles() {
             }
         }
     `;
-
-
     document.head.appendChild(
         style
     );
 }
-
-
 function showCalendarLoadingState() {
-
     if (!calendarGrid) {
         return;
     }
-
-
     ensureCalendarLoadingStyles();
-
-
     // Show the actual month grid immediately.
     // Activities are filled in as soon as the API finishes.
     calendarActivities = [];
-
     renderCalendar();
-
-
     calendarGrid
         .classList
         .add(
             "calendar-grid-loading"
         );
-
-
     const overlay =
         document.createElement(
             "div"
         );
-
-
     overlay.className =
         "calendar-loading-overlay";
-
-
     overlay.innerHTML = `
         <div class="calendar-loading-box">
-
             <span
                 class="calendar-loading-spinner"
                 aria-hidden="true"
             ></span>
-
             <span>
                 Loading activities...
             </span>
-
         </div>
     `;
-
-
     calendarGrid.appendChild(
         overlay
     );
 }
-
-
 function hideCalendarLoadingState() {
-
     if (!calendarGrid) {
         return;
     }
-
-
     calendarGrid
         .classList
         .remove(
             "calendar-grid-loading"
         );
-
-
     calendarGrid
         .querySelector(
             ".calendar-loading-overlay"
         )
         ?.remove();
 }
-
-
 // ============================================
 // LOAD CALENDAR ACTIVITIES
 // ============================================
-
 async function loadCalendarActivities() {
-
     if (!calendarGrid) {
         return;
     }
-
-
     const {
         start,
         end
     } =
         getCalendarMonthRange();
-
-
     showCalendarLoadingState();
-
-
     try {
-
         const response =
             await fetch(
                 `/api/activities?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
@@ -1515,42 +1070,26 @@ async function loadCalendarActivities() {
                     cache: "no-store"
                 }
             );
-
-
         const result =
             await response.json();
-
-
         if (!response.ok) {
-
             throw new Error(
                 result.error ||
                 "Unable to load calendar activities."
             );
         }
-
-
         calendarActivities =
             Array.isArray(result)
                 ? result
                 : [];
-
-
         hideCalendarLoadingState();
-
         renderCalendar();
-
-
     } catch (error) {
-
         hideCalendarLoadingState();
-
         console.error(
             "Calendar load error:",
             error
         );
-
-
         calendarGrid.innerHTML = `
             <div class="calendar-error">
                 ${escapeDashboardHTML(
@@ -1560,16 +1099,11 @@ async function loadCalendarActivities() {
         `;
     }
 }
-
-
-
 // ============================================
 // CALENDAR INTERACTION STYLES
 // Whole date cell is clickable.
 // ============================================
-
 function ensureCalendarInteractionStyles() {
-
     if (
         document.getElementById(
             "pathCalendarInteractionStyles"
@@ -1577,18 +1111,12 @@ function ensureCalendarInteractionStyles() {
     ) {
         return;
     }
-
-
     const style =
         document.createElement(
             "style"
         );
-
-
     style.id =
         "pathCalendarInteractionStyles";
-
-
     style.textContent = `
         .calendar-day[data-date] {
             cursor: pointer;
@@ -1597,14 +1125,12 @@ function ensureCalendarInteractionStyles() {
                 box-shadow 0.16s ease,
                 transform 0.16s ease;
         }
-
         .calendar-day[data-date]:hover {
             background: #f3faf5;
             box-shadow:
                 inset 0 0 0 1px
                 #b9d7c3;
         }
-
         .calendar-day.calendar-day-has-activity {
             background:
                 linear-gradient(
@@ -1613,7 +1139,6 @@ function ensureCalendarInteractionStyles() {
                     #f7fcf8 100%
                 );
         }
-
         .calendar-day.calendar-day-has-activity:hover {
             background:
                 linear-gradient(
@@ -1621,104 +1146,75 @@ function ensureCalendarInteractionStyles() {
                     #eef8f1 0%,
                     #f7fcf8 100%
                 );
-
             box-shadow:
                 inset 0 0 0 2px
                 rgba(31, 122, 69, 0.18);
         }
-
         .calendar-day[data-date]:focus-visible {
             outline:
                 2px solid #1f7a45;
-
             outline-offset:
                 -2px;
         }
-
         .calendar-activity {
             width: 100%;
             border:
                 1px solid #d5e7db;
-
             border-radius: 7px;
-
             background:
                 #edf7f0;
-
             color:
                 #14532d;
-
             cursor: pointer;
-
             text-align: left;
-
             transition:
                 background 0.16s ease,
                 border-color 0.16s ease,
                 box-shadow 0.16s ease;
         }
-
         .calendar-activity:hover {
             background:
                 #dff1e5;
-
             border-color:
                 #b6d6c0;
-
             box-shadow:
                 0 2px 7px
                 rgba(20, 83, 45, 0.08);
         }
-
         .calendar-activity-title {
             font-weight: 700;
         }
-
         .calendar-activity-time {
             color: #2f7f49;
             font-weight: 700;
         }
-
         .calendar-day-has-activity
         .calendar-day-number {
             color: #14532d;
             font-weight: 800;
         }
     `;
-
-
     document.head.appendChild(
         style
     );
 }
-
-
 // ============================================
 // RENDER CALENDAR
 // ============================================
-
 function renderCalendar() {
-
     if (
         !calendarGrid ||
         !calendarMonthLabel
     ) {
         return;
     }
-
-
     ensureCalendarInteractionStyles();
-
-
     const year =
         calendarCurrentDate
             .getFullYear();
-
     const month =
         calendarCurrentDate
             .getMonth();
-
-
     calendarMonthLabel.textContent =
         calendarCurrentDate
             .toLocaleDateString(
@@ -1728,44 +1224,32 @@ function renderCalendar() {
                     year: "numeric"
                 }
             );
-
-
     const firstDay =
         new Date(
             year,
             month,
             1
         );
-
     const lastDay =
         new Date(
             year,
             month + 1,
             0
         );
-
     const leadingDays =
         firstDay.getDay();
-
     const totalDays =
         lastDay.getDate();
-
-
     const today =
         formatCalendarDate(
             new Date()
         );
-
-
     const cells = [];
-
-
     for (
         let index = 0;
         index < leadingDays;
         index += 1
     ) {
-
         cells.push(`
             <div
                 class="calendar-day calendar-day-empty"
@@ -1773,54 +1257,41 @@ function renderCalendar() {
             ></div>
         `);
     }
-
-
     for (
         let day = 1;
         day <= totalDays;
         day += 1
     ) {
-
         const date =
             new Date(
                 year,
                 month,
                 day
             );
-
         const dateString =
             formatCalendarDate(
                 date
             );
-
-
         const dayActivities =
             calendarActivities.filter(
                 activity => {
                     const startDate =
                         activity.activity_date;
-
                     const endDate =
                         activity.end_date ||
                         activity.activity_date;
-
                     return (
                         dateString >= startDate &&
                         dateString <= endDate
                     );
                 }
             );
-
-
         const activityHTML =
             dayActivities
                 .map(activity => {
-
                     const teamCode =
                         activity.teams?.code ||
                         "";
-
-
                     return `
                         <button
                             type="button"
@@ -1837,7 +1308,6 @@ function renderCalendar() {
                                     activity.title
                                 )}
                             </span>
-
                             ${
                                 teamCode
                                     ? `<span class="calendar-activity-team">${escapeDashboardHTML(teamCode)}</span>`
@@ -1847,14 +1317,10 @@ function renderCalendar() {
                     `;
                 })
                 .join("");
-
-
         const firstActivityId =
             dayActivities.length
                 ? dayActivities[0].id
                 : "";
-
-
         cells.push(`
             <div
                 class="calendar-day ${
@@ -1877,33 +1343,24 @@ function renderCalendar() {
                 role="button"
                 tabindex="0"
             >
-
                 <div class="calendar-day-number">
                     ${day}
                 </div>
-
                 <div class="calendar-day-activities">
                     ${activityHTML}
                 </div>
-
             </div>
         `);
     }
-
-
     calendarGrid.innerHTML =
         cells.join("");
 }
-
-
 // ============================================
 // CALENDAR NAVIGATION
 // ============================================
-
 previousMonthBtn?.addEventListener(
     "click",
     async () => {
-
         calendarCurrentDate =
             new Date(
                 calendarCurrentDate
@@ -1912,17 +1369,12 @@ previousMonthBtn?.addEventListener(
                     .getMonth() - 1,
                 1
             );
-
-
         await loadCalendarActivities();
     }
 );
-
-
 nextMonthBtn?.addEventListener(
     "click",
     async () => {
-
         calendarCurrentDate =
             new Date(
                 calendarCurrentDate
@@ -1931,42 +1383,26 @@ nextMonthBtn?.addEventListener(
                     .getMonth() + 1,
                 1
             );
-
-
         await loadCalendarActivities();
     }
 );
-
-
 // ============================================
 // LOAD ACTIVITY TEAM OPTIONS
 // ============================================
-
 async function loadActivityTeamOptions() {
-
     if (!activityTeamInput) {
         return;
     }
-
-
     if (activityTeamsLoaded) {
         return;
     }
-
-
     if (activityTeamsLoadingPromise) {
-
         await activityTeamsLoadingPromise;
-
         return;
     }
-
-
     activityTeamsLoadingPromise =
         (async () => {
-
             try {
-
                 const response =
                     await fetch(
                         "/api/teams",
@@ -1974,28 +1410,19 @@ async function loadActivityTeamOptions() {
                             cache: "no-store"
                         }
                     );
-
-
                 const teams =
                     await response.json();
-
-
                 if (
                     !response.ok ||
                     !Array.isArray(teams)
                 ) {
-
                     throw new Error(
                         teams?.error ||
                         "Unable to load section options."
                     );
                 }
-
-
                 const currentValue =
                     activityTeamInput.value;
-
-
                 activityTeamInput.innerHTML = `
                     <option value="">
                         All PMED / General
@@ -2008,217 +1435,149 @@ async function loadActivityTeamOptions() {
                         </option>
                     `)
                     .join("");
-
-
                 activityTeamInput.value =
                     currentValue;
-
-
                 activityTeamsLoaded =
                     true;
-
-
+                pathSetActivityOffice();
             } catch (error) {
-
                 console.error(
                     "Activity team options error:",
                     error
                 );
-
-
             } finally {
-
                 activityTeamsLoadingPromise =
                     null;
             }
         })();
-
-
     await activityTeamsLoadingPromise;
 }
-
-
 // ============================================
 // ACTIVITY MODAL
 // ============================================
-
 function openActivityModalForAdd(
     date = ""
 ) {
-
+    if (!pathCanCreateActivity()) return;
     activityFormMode =
         "add";
-
     selectedActivityId =
         null;
-
-
     activityForm?.reset();
-
-
+    if (saveActivityBtn) saveActivityBtn.hidden = false;
+    [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
+        if (input) input.disabled = false;
+    });
+    pathSetActivityOffice();
     activityModalTitle.textContent =
         "Add Activity";
-
     activityModalDescription.textContent =
         "Add an activity to the PMED calendar.";
-
     saveActivityBtn.textContent =
         "Save Activity";
-
     deleteActivityBtn.hidden =
         true;
-
     deleteActivityBtn.textContent =
         "Delete Activity";
-
-
     if (date) {
-
         activityDateInput.value =
             date;
-
         activityEndDateInput.value =
             date;
     }
-
-
     activityModal?.classList.add(
         "show"
     );
-
     document.body.style.overflow =
         "hidden";
-
-
     setTimeout(() => {
-
         activityTitleInput?.focus();
-
     }, 50);
 }
-
-
 function openActivityModalForEdit(
     activity
 ) {
-
-    activityFormMode =
-        "edit";
-
+    const editable = pathCanManageActivity(activity);
+    activityFormMode = editable ? "edit" : "view";
     selectedActivityId =
         activity.id;
-
-
     activityTitleInput.value =
         activity.title || "";
-
     activityDateInput.value =
         activity.activity_date || "";
-
     activityTeamInput.value =
         activity.team_id || "";
-
     activityEndDateInput.value =
         activity.end_date ||
         activity.activity_date ||
         "";
-
     activityDescriptionInput.value =
         activity.description || "";
-
-
     activityModalTitle.textContent =
-        "Edit Activity";
-
+        editable ? "Edit Activity" : "View Activity";
     activityModalDescription.textContent =
-        "Update the selected calendar activity.";
-
+        editable ? "Update the selected calendar activity." : "Activity details (read-only).";
     saveActivityBtn.textContent =
         "Save Changes";
-
     deleteActivityBtn.hidden =
-        false;
-
+        !editable;
     deleteActivityBtn.textContent =
         "Delete Activity";
-
-
+    if (saveActivityBtn) saveActivityBtn.hidden = !editable;
+    [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
+        if (input) input.disabled = !editable;
+    });
+    pathSetActivityOffice();
     activityModal?.classList.add(
         "show"
     );
-
     document.body.style.overflow =
         "hidden";
 }
-
-
 function closeActivityModalWindow() {
-
     activityModal?.classList.remove(
         "show"
     );
-
     document.body.style.overflow =
         "";
-
     activityForm?.reset();
-
     selectedActivityId =
         null;
-
     activityFormMode =
         "add";
-
     deleteActivityBtn.hidden =
         true;
-
     saveActivityBtn.disabled =
         false;
 }
-
-
 addActivityBtn?.addEventListener(
     "click",
     () => {
-
         openActivityModalForAdd(
             formatCalendarDate(
                 new Date()
             )
         );
-
-
         // Load section options in the background.
         // The modal opens immediately.
         loadActivityTeamOptions();
     }
 );
-
-
 calendarGrid?.addEventListener(
     "click",
     event => {
-
         const dayCell =
             event.target.closest(
                 ".calendar-day[data-date]"
             );
-
-
         if (!dayCell) {
             return;
         }
-
-
         event.preventDefault();
-
-
         const directActivity =
             event.target.closest(
                 ".calendar-activity[data-activity-id]"
             );
-
-
         const activityId =
             directActivity
                 ?.dataset
@@ -2227,41 +1586,29 @@ calendarGrid?.addEventListener(
                 .dataset
                 .activityId ||
             "";
-
-
         // Occupied date:
         // clicking anywhere in the whole date cell
         // opens the first activity for editing.
         if (activityId) {
-
             const activity =
                 calendarActivities.find(
                     item =>
                         String(item.id) ===
                         String(activityId)
                 );
-
-
             if (!activity) {
-
                 console.warn(
                     "Calendar activity not found:",
                     activityId
                 );
-
                 return;
             }
-
-
             openActivityModalForEdit(
                 activity
             );
-
-
             // The Edit modal includes Delete Activity.
             loadActivityTeamOptions()
                 .then(() => {
-
                     if (
                         activityTeamInput &&
                         activity.team_id !==
@@ -2269,85 +1616,59 @@ calendarGrid?.addEventListener(
                         activity.team_id !==
                             undefined
                     ) {
-
                         activityTeamInput.value =
                             String(
                                 activity.team_id
                             );
+                        pathSetActivityOffice();
                     }
                 });
-
-
             return;
         }
-
-
         // Empty date:
         // clicking anywhere adds a new activity
         // for that date.
         openActivityModalForAdd(
             dayCell.dataset.date
         );
-
-
         loadActivityTeamOptions();
     }
 );
-
-
 // Keyboard support for every date cell.
 calendarGrid?.addEventListener(
     "keydown",
     event => {
-
         if (
             event.key !== "Enter" &&
             event.key !== " "
         ) {
             return;
         }
-
-
         const dayCell =
             event.target.closest(
                 ".calendar-day[data-date]"
             );
-
-
         if (!dayCell) {
             return;
         }
-
-
         event.preventDefault();
-
-
         const activityId =
             dayCell.dataset
                 .activityId ||
             "";
-
-
         if (activityId) {
-
             const activity =
                 calendarActivities.find(
                     item =>
                         String(item.id) ===
                         String(activityId)
                 );
-
-
             if (activity) {
-
                 openActivityModalForEdit(
                     activity
                 );
-
-
                 loadActivityTeamOptions()
                     .then(() => {
-
                         if (
                             activityTeamInput &&
                             activity.team_id !==
@@ -2355,150 +1676,107 @@ calendarGrid?.addEventListener(
                             activity.team_id !==
                                 undefined
                         ) {
-
                             activityTeamInput.value =
-                                String(
-                                    activity.team_id
-                                );
+                                String(activity.team_id);
+                            pathSetActivityOffice();
                         }
                     });
             }
-
-
             return;
         }
-
-
         openActivityModalForAdd(
             dayCell.dataset.date
         );
-
-
         loadActivityTeamOptions();
     }
 );
-
-
 closeActivityModal?.addEventListener(
     "click",
     closeActivityModalWindow
 );
-
-
 cancelActivity?.addEventListener(
     "click",
     closeActivityModalWindow
 );
-
-
 activityModal?.addEventListener(
     "click",
     event => {
-
         if (
             event.target ===
             activityModal
         ) {
-
             closeActivityModalWindow();
         }
     }
 );
-
-
 // ============================================
 // SAVE ACTIVITY
 // ============================================
-
 activityForm?.addEventListener(
     "submit",
     async event => {
-
         event.preventDefault();
-
-
+        if (!pathCanCreateActivity() || activityFormMode === "view") return;
+        if (activityFormMode === "edit") {
+            const current = calendarActivities.find(a => String(a.id) === String(selectedActivityId));
+            if (!pathCanManageActivity(current)) return;
+        }
         const title =
             activityTitleInput
                 .value
                 .trim();
-
         const activityDate =
             activityDateInput
                 .value;
-
-        const teamId =
-            activityTeamInput
-                .value || null;
-
+        const teamId = pathIsAdmin()
+            ? (activityTeamInput.value || null)
+            : pathDashboardPermissions.team_id;
         const endDate =
             activityEndDateInput
                 .value;
-
         const description =
             activityDescriptionInput
                 .value
                 .trim();
-
-
         if (
             !title ||
             !activityDate ||
             !endDate
         ) {
-
             alert(
                 "Activity title, start date, and end date are required."
             );
-
             return;
         }
-
-
         if (
             endDate < activityDate
         ) {
-
             alert(
                 "End date cannot be earlier than start date."
             );
-
             return;
         }
-
-
         try {
-
             saveActivityBtn.disabled =
                 true;
-
             saveActivityBtn.textContent =
                 "Saving...";
-
-
             const endpoint =
                 activityFormMode === "edit"
                     ? `/api/activities/${encodeURIComponent(selectedActivityId)}`
                     : "/api/activities";
-
-
             const method =
                 activityFormMode === "edit"
                     ? "PUT"
                     : "POST";
-
-
             const headers =
                 await getAdminAuthHeaders();
-
-
             const response =
                 await fetch(
                     endpoint,
                     {
                         method,
-
                         headers,
-
                         body:
                             JSON.stringify({
                                 title,
@@ -2509,193 +1787,129 @@ activityForm?.addEventListener(
                             })
                     }
                 );
-
-
             const result =
                 await response.json();
-
-
             if (!response.ok) {
-
                 throw new Error(
                     result.error ||
                     "Unable to save activity."
                 );
             }
-
-
             const savedDate =
                 activityDate;
-
-
             closeActivityModalWindow();
-
-
             calendarCurrentDate =
                 new Date(
                     `${savedDate}T00:00:00`
                 );
-
-
             await loadCalendarActivities();
-
-
         } catch (error) {
-
             console.error(
                 "Save activity error:",
                 error
             );
-
             alert(
                 error.message
             );
-
-
         } finally {
-
             saveActivityBtn.disabled =
                 false;
-
             if (
                 activityFormMode ===
                 "edit"
             ) {
-
                 saveActivityBtn.textContent =
                     "Save Changes";
-
             } else {
-
                 saveActivityBtn.textContent =
                     "Save Activity";
             }
         }
     }
 );
-
-
 // ============================================
 // DELETE ACTIVITY
 // ============================================
-
 deleteActivityBtn?.addEventListener(
     "click",
     async () => {
-
         if (!selectedActivityId) {
             return;
         }
-
-
+        const activityForPermission = calendarActivities.find(a => String(a.id) === String(selectedActivityId));
+        if (!pathCanManageActivity(activityForPermission)) return;
         const selectedActivity =
             calendarActivities.find(
                 item =>
                     String(item.id) ===
                     String(selectedActivityId)
             );
-
+        if (!pathCanManageActivity(selectedActivity)) return;
 
         const activityName =
             selectedActivity?.title ||
             "this activity";
-
-
         const confirmed =
             confirm(
                 `Are you sure you want to delete "${activityName}"?`
             );
-
-
         if (!confirmed) {
             return;
         }
-
-
         try {
-
             deleteActivityBtn.disabled =
                 true;
-
             deleteActivityBtn.textContent =
                 "Deleting...";
-
-
             const headers =
                 await getAdminAuthHeaders(
                     false
                 );
-
-
             const response =
                 await fetch(
                     `/api/activities/${encodeURIComponent(selectedActivityId)}`,
                     {
                         method:
                             "DELETE",
-
                         headers
                     }
                 );
-
-
             const result =
                 await response.json();
-
-
             if (!response.ok) {
-
                 throw new Error(
                     result.error ||
                     "Unable to delete activity."
                 );
             }
-
-
             closeActivityModalWindow();
-
             await loadCalendarActivities();
-
-
         } catch (error) {
-
             console.error(
                 "Delete activity error:",
                 error
             );
-
             alert(
                 error.message
             );
-
-
         } finally {
-
             deleteActivityBtn.disabled =
                 false;
-
             deleteActivityBtn.textContent =
                 "Delete Activity";
         }
     }
 );
-
-
 // ============================================
 // ESCAPE
 // ============================================
-
 function escapeDashboardHTML(value) {
-
     if (
         value === null ||
         value === undefined
     ) {
-
         return "";
     }
-
-
     return String(value)
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
@@ -2703,15 +1917,13 @@ function escapeDashboardHTML(value) {
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#039;");
 }
-
-
 // ============================================
 // START
 // ============================================
-
+applyPathDashboardPermissions();
 loadDashboard();
-
 loadCalendarActivities();
-
-// Preload section choices so Add Activity opens instantly.
-loadActivityTeamOptions();
+// Verify the signed-in user's role and assigned office before enabling controls.
+loadPathDashboardPermissions().then(() => {
+    if (pathCanCreateActivity()) loadActivityTeamOptions();
+});

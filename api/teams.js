@@ -4,7 +4,8 @@ import {
 } from "../lib/supabase.js";
 
 import {
-    requireAuth
+    requireAuth,
+    isAdmin
 } from "../lib/requireAuth.js";
 
 
@@ -91,11 +92,22 @@ export default async function handler(req, res) {
                     });
             }
 
+            // Only administrators may create sections.
+            if (!isAdmin(auth)) {
+
+                return res
+                    .status(403)
+                    .json({
+                        error:
+                            "Only administrators can create sections."
+                    });
+            }
+
 
             const {
                 code,
                 name
-            } = req.body;
+            } = req.body || {};
 
 
             if (!code || !name) {

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>P.A.T.H. | Manage Users</title>
+  <link rel="icon" type="image/png" href="/images/PMED-LOGO.png">
+  <link rel="stylesheet" href="/css/global.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link rel="stylesheet" href="/css/admin-dashboard-layout.css?v=1">
+  <link rel="stylesheet" href="/css/manage-users.css?v=1">
+</head>
+<body class="admin-page">
+  <div class="app-layout">
+    <div id="sidebarContainer"></div>
+    <main class="main-content">
+      <header class="topbar viewer-topbar">
+        <div class="viewer-topbar-brand"><h2>P.A.T.H.</h2><p>PMED Assignment and Team Hub</p></div>
+        <button type="button" class="logout-button" id="logoutBtn">Logout</button>
+      </header>
+      <section class="page-content users-page">
+        <div class="page-heading dashboard-heading users-heading">
+          <div><h1>Manage Users</h1><p>Manage administrator and office head accounts and their access.</p></div>
+          <button type="button" class="users-primary" id="addUserBtn">+ Add User</button>
+        </div>
+        <div class="users-stats">
+          <div class="users-stat"><span>Total Users</span><strong id="totalUsers">—</strong></div>
+          <div class="users-stat"><span>Administrators</span><strong id="adminUsers">—</strong></div>
+          <div class="users-stat"><span>Office Heads</span><strong id="officeHeadUsers">—</strong></div>
+        </div>
+        <div class="users-card">
+          <div class="users-card-header"><div><h2>User Accounts</h2><p>View and update account permissions.</p></div><input id="userSearch" type="search" placeholder="Search name or email..." aria-label="Search users"></div>
+          <div class="users-table-wrap"><table class="users-table"><thead><tr><th>Full Name</th><th>Email</th><th>Role</th><th>Assigned Office</th><th>Actions</th></tr></thead><tbody id="usersTableBody"><tr><td colspan="5" class="users-empty">Loading users...</td></tr></tbody></table></div>
+        </div>
+        <p class="users-feedback" id="usersFeedback" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+  </div>
+  <div class="users-modal-backdrop" id="userModal" hidden>
+    <div class="users-modal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+      <div class="users-modal-head"><div><h2 id="userModalTitle">Add User</h2><p id="userModalHint">Create a new account for P.A.T.H.</p></div><button class="users-close" type="button" id="closeUserModal" aria-label="Close">&times;</button></div>
+      <form id="userForm">
+        <div class="users-fields"><label>Full Name<input id="userFullName" maxlength="150" required autocomplete="name"></label><label>Email Address<input id="userEmail" type="email" required autocomplete="email"></label><label id="passwordField">Temporary Password<input id="userPassword" type="password" minlength="8" autocomplete="new-password"></label><label>Role<select id="userRole" required><option value="office_head">Office Head</option><option value="admin">Admin</option></select></label><label id="officeField">Assigned Office<select id="userOffice"><option value="">Select office</option></select></label></div>
+        <p class="users-form-note">Office Heads must be assigned to an office. Administrators can manage all offices.</p>
+        <p id="userFormError" class="users-form-error" role="alert"></p>
+        <div class="users-modal-actions"><button type="button" class="users-secondary" id="cancelUserModal">Cancel</button><button type="submit" class="users-primary" id="saveUserBtn">Save User</button></div>
+      </form>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/sidebar.js"></script>
+  <script src="/js/manage-users.js?v=1"></script>
+</body>
+</html>

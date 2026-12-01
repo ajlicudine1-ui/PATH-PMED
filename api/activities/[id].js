@@ -3,7 +3,8 @@ import {
 } from "../../lib/supabase.js";
 
 import {
-    requireAuth
+    requireAuth,
+    canManageOffice
 } from "../../lib/requireAuth.js";
 
 
@@ -36,7 +37,7 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // GET ONE ACTIVITY
+    // GET ONE ACTIVITY - PUBLIC
     // ==========================================
 
     if (req.method === "GET") {
@@ -68,11 +69,17 @@ export default async function handler(req, res) {
                         "id",
                         id
                     )
-                    .single();
+                    .maybeSingle();
 
 
             if (error) {
                 throw error;
+            }
+
+            if (!data) {
+                return res.status(404).json({
+                    error: "Activity not found."
+                });
             }
 
 
@@ -100,7 +107,7 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // UPDATE ACTIVITY - ADMIN ONLY
+    // UPDATE ACTIVITY - ADMIN AND OFFICE HEAD
     // ==========================================
 
     if (req.method === "PUT") {
@@ -122,13 +129,53 @@ export default async function handler(req, res) {
             }
 
 
+            // ==========================================
+            // CHECK CURRENT ACTIVITY'S OFFICE
+            // ==========================================
+
+            const {
+                data: currentActivity,
+                error: lookupError
+            } = await supabaseAdmin
+                .from("calendar_activities")
+                .select("id, team_id")
+                .eq("id", id)
+                .maybeSingle();
+
+            if (lookupError) {
+                throw lookupError;
+            }
+
+            if (!currentActivity) {
+                return res.status(404).json({
+                    error: "Activity not found."
+                });
+            }
+
+            if (!canManageOffice(auth, currentActivity.team_id)) {
+                return res.status(403).json({
+                    error: "You cannot edit activities in this office."
+                });
+            }
+
+
             const {
                 title,
                 activityDate,
                 endDate,
                 teamId,
                 description
-            } = req.body;
+            } = req.body || {};
+
+            const targetTeamId = cleanNullableValue(teamId);
+
+            // Check the destination office too, so an Office Head
+            // cannot transfer an activity to another office.
+            if (!canManageOffice(auth, targetTeamId)) {
+                return res.status(403).json({
+                    error: "You cannot move activities to this office."
+                });
+            }
 
 
             const cleanTitle =
@@ -187,62 +234,56 @@ export default async function handler(req, res) {
             // UPDATE ACTIVITY
             // ==========================================
 
+            let updateQuery = supabaseAdmin
+                .from("calendar_activities")
+                .update({
+                    title: cleanTitle,
+                    activity_date: cleanDate,
+                    end_date: cleanEndDate,
+                    team_id: targetTeamId,
+                    description: cleanNullableValue(description),
+                    updated_at: new Date().toISOString()
+                })
+                .eq("id", id);
+
+            // Scope the write itself, not only the prior read.
+            if (auth.profile?.role === "office_head") {
+                updateQuery = updateQuery.eq(
+                    "team_id",
+                    auth.profile.team_id
+                );
+            }
+
             const {
                 data,
                 error
-            } =
-                await supabaseAdmin
-                    .from("calendar_activities")
-                    .update({
-
-                        title:
-                            cleanTitle,
-
-                        activity_date:
-                            cleanDate,
-
-                        end_date:
-                            cleanEndDate,
-
-                        team_id:
-                            cleanNullableValue(
-                                teamId
-                            ),
-
-                        description:
-                            cleanNullableValue(
-                                description
-                            ),
-
-                        updated_at:
-                            new Date()
-                                .toISOString()
-
-                    })
-                    .eq(
-                        "id",
-                        id
-                    )
-                    .select(`
+            } = await updateQuery
+                .select(`
+                    id,
+                    title,
+                    activity_date,
+                    end_date,
+                    description,
+                    team_id,
+                    created_at,
+                    updated_at,
+                    teams (
                         id,
-                        title,
-                        activity_date,
-                        end_date,
-                        description,
-                        team_id,
-                        created_at,
-                        updated_at,
-                        teams (
-                            id,
-                            code,
-                            name
-                        )
-                    `)
-                    .single();
+                        code,
+                        name
+                    )
+                `)
+                .maybeSingle();
 
 
             if (error) {
                 throw error;
+            }
+
+            if (!data) {
+                return res.status(409).json({
+                    error: "Activity could not be updated. Its office may have changed."
+                });
             }
 
 
@@ -270,7 +311,7 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // DELETE ACTIVITY - ADMIN ONLY
+    // DELETE ACTIVITY - ADMIN AND OFFICE HEAD
     // ==========================================
 
     if (req.method === "DELETE") {
@@ -292,20 +333,65 @@ export default async function handler(req, res) {
             }
 
 
+            // ==========================================
+            // CHECK CURRENT ACTIVITY'S OFFICE
+            // ==========================================
+
             const {
+                data: currentActivity,
+                error: lookupError
+            } = await supabaseAdmin
+                .from("calendar_activities")
+                .select("id, team_id")
+                .eq("id", id)
+                .maybeSingle();
+
+            if (lookupError) {
+                throw lookupError;
+            }
+
+            if (!currentActivity) {
+                return res.status(404).json({
+                    error: "Activity not found."
+                });
+            }
+
+            if (!canManageOffice(auth, currentActivity.team_id)) {
+                return res.status(403).json({
+                    error: "You cannot delete activities in this office."
+                });
+            }
+
+
+            let deleteQuery = supabaseAdmin
+                .from("calendar_activities")
+                .delete()
+                .eq("id", id);
+
+            // Protect the write if the activity was reassigned.
+            if (auth.profile?.role === "office_head") {
+                deleteQuery = deleteQuery.eq(
+                    "team_id",
+                    auth.profile.team_id
+                );
+            }
+
+            const {
+                data: deletedActivity,
                 error
-            } =
-                await supabaseAdmin
-                    .from("calendar_activities")
-                    .delete()
-                    .eq(
-                        "id",
-                        id
-                    );
+            } = await deleteQuery
+                .select("id")
+                .maybeSingle();
 
 
             if (error) {
                 throw error;
+            }
+
+            if (!deletedActivity) {
+                return res.status(409).json({
+                    error: "Activity could not be deleted. Its office may have changed."
+                });
             }
 
 

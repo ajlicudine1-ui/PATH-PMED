@@ -1,9 +1,11 @@
+
 import {
     supabaseAdmin
 } from "../lib/supabase.js";
 
 import {
-    requireAuth
+    requireAuth,
+    canManageOffice
 } from "../lib/requireAuth.js";
 
 
@@ -130,7 +132,8 @@ export default async function handler(req, res) {
 
 
     // ==========================================
-    // CREATE ACTIVITY - ADMIN ONLY
+    // CREATE ACTIVITY
+    // ADMIN AND OFFICE HEAD
     // ==========================================
 
     if (req.method === "POST") {
@@ -158,7 +161,22 @@ export default async function handler(req, res) {
                 endDate,
                 teamId,
                 description
-            } = req.body;
+            } = req.body || {};
+
+
+            // ==========================================
+            // CHECK OFFICE PERMISSION
+            // ==========================================
+
+            if (!canManageOffice(auth, teamId)) {
+
+                return res
+                    .status(403)
+                    .json({
+                        error:
+                            "You can only create activities for your assigned office."
+                    });
+            }
 
 
             const cleanTitle =
