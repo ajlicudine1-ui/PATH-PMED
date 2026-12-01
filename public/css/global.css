@@ -82,6 +82,23 @@ body.admin-page.team-auth-loading:not(.auth-ready) #sidebarContainer {
     visibility: visible;
 }
 
+/* Show the read-only team layout while management permissions are checked. */
+body.admin-page.team-auth-loading:not(.auth-ready) .main-content {
+    visibility: visible;
+}
+
+body.admin-page.team-auth-loading:not(.auth-ready) #addAssignmentBtn,
+body.admin-page.team-auth-loading:not(.auth-ready) #reorderPersonnelBtn,
+body.admin-page.team-auth-loading:not(.auth-ready) #logoutBtn,
+body.admin-page.team-auth-loading:not(.auth-ready) #assignmentModal,
+body.admin-page.team-auth-loading:not(.auth-ready) #sidebarContainer a[href*="manage-users"] {
+    visibility: hidden;
+}
+
+body.admin-page.team-auth-loading [hidden] {
+    display: none !important;
+}
+
 body.admin-page.auth-ready {
     visibility: visible;
 }
