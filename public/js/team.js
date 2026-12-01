@@ -4075,7 +4075,20 @@ function escapeHTML(value) {
 
 // ============================================
 
-// Verify role before displaying management controls or loading office records.
-loadOfficePermissions().then(() => {
-    loadTeam();
+// Load public section records and verify management permissions in parallel.
+// Editing controls remain unavailable until the server verifies the role.
+document.body.classList.add("team-auth-loading");
+
+const officePermissionsPromise = loadOfficePermissions();
+const teamLoadingPromise = loadTeam();
+
+Promise.all([officePermissionsPromise, teamLoadingPromise]).then(() => {
+    if (!permissionsReady || !getPathPermissions()) return;
+
+    ensureReorderPersonnelUI();
+    applyOfficePermissions();
+
+    if (assignmentsLoaded) {
+        applyAssignmentFilters();
+    }
 });

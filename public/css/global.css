@@ -73,6 +73,15 @@ body.admin-page:not(.auth-ready)::before {
     z-index: 9999;
 }
 
+/* Keep the public section navigation visible during team authentication. */
+body.admin-page.team-auth-loading:not(.auth-ready)::before {
+    content: none;
+}
+
+body.admin-page.team-auth-loading:not(.auth-ready) #sidebarContainer {
+    visibility: visible;
+}
+
 body.admin-page.auth-ready {
     visibility: visible;
 }
