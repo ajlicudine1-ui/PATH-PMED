@@ -1,6 +1,7 @@
 
 /* ============================================
    P.A.T.H. - CALENDAR FOCUS MODE
+   ADMIN AND VIEWER DASHBOARDS
 ============================================ */
 
 (function () {
@@ -9,7 +10,7 @@
 
         const calendarContainer =
             document.querySelector(
-                ".viewer-calendar-card"
+                ".viewer-calendar-card, .admin-page .calendar-card"
             );
 
         if (!calendarContainer) {
@@ -109,9 +110,49 @@
             <span>Focus Mode</span>
         `;
 
-        calendarHeader.appendChild(
-            focusButton
-        );
+
+        /* ====================================
+           ADMIN AND VIEWER CALENDAR ACTIONS
+        ==================================== */
+
+        const addActivityButton =
+            calendarHeader.querySelector(
+                "#addActivityBtn"
+            );
+
+        if (addActivityButton) {
+
+            // Admin Dashboard:
+            // Group Add Activity and Focus Mode.
+            const calendarActions =
+                document.createElement("div");
+
+            calendarActions.className =
+                "calendar-header-actions";
+
+            // Move the existing Add Activity button.
+            // Its original event listeners are retained.
+            calendarActions.appendChild(
+                addActivityButton
+            );
+
+            calendarActions.appendChild(
+                focusButton
+            );
+
+            calendarHeader.appendChild(
+                calendarActions
+            );
+
+        } else {
+
+            // Viewer Dashboard:
+            // Preserve the original button layout.
+            calendarHeader.appendChild(
+                focusButton
+            );
+
+        }
 
 
         /* ====================================
@@ -267,16 +308,34 @@
                     return;
                 }
 
-                const activityModal =
+                // Viewer activity modal.
+                const viewerActivityModal =
                     document.getElementById(
                         "viewerActivityModal"
                     );
 
-                // Let viewer.js close the activity
-                // modal before exiting Focus Mode.
+                // Admin activity modal.
+                const adminActivityModal =
+                    document.getElementById(
+                        "activityModal"
+                    );
+
+                // Check if the Viewer modal is open.
+                const isViewerModalOpen =
+                    viewerActivityModal?.classList
+                        .contains("show");
+
+                // Check if the Admin modal is open.
+                const isAdminModalOpen =
+                    adminActivityModal?.classList
+                        .contains("show");
+
+                // Allow the existing modal handlers
+                // to process Escape before exiting
+                // Calendar Focus Mode.
                 if (
-                    activityModal?.classList
-                        .contains("show")
+                    isViewerModalOpen ||
+                    isAdminModalOpen
                 ) {
                     return;
                 }
@@ -289,8 +348,22 @@
             true
         );
 
+
+        /* ====================================
+           INITIALIZATION STATUS
+        ==================================== */
+
         console.log(
             "Calendar Focus Mode initialized."
+        );
+
+        console.log(
+            "Dashboard:",
+            document.body.classList.contains(
+                "admin-page"
+            )
+                ? "Admin"
+                : "Viewer"
         );
     }
 
