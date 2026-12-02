@@ -1457,7 +1457,7 @@ function renderActivitySelections() {
     const search = activityControl("activityPersonnelSearch").value.toLowerCase();
     const people = activityPeopleChoices.filter(p => String(p.full_name || "").toLowerCase().includes(search));
     activityControl("activityPersonnelOptions").innerHTML = people.map(p => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(p.id)}" ${selectedPersonnelIds.includes(String(p.id)) ? "checked" : ""} ${view || activitySaving || !activityOptionsReady ? "disabled" : ""}><span>${escapeDashboardHTML(p.full_name)}</span></label>`).join("") || '<div class="activity-dropdown-empty">No personnel found.</div>';
-    activityControl("activityPersonnelLabel").textContent = selectedPersonnelIds.length ? selectedPersonnelIds.map(id => activityPeopleChoices.find(p => String(p.id) === id)?.full_name || id).join(", ") : "Select personnel";
+    activityControl("activityPersonnelLabel").textContent = selectedPersonnelIds.length ? selectedPersonnelIds.map(id => activityPeopleChoices.find(p => String(p.id) === id)?.full_name || id).join("\n") : "Select personnel";
     activityControl("activityPersonnelCount").textContent = `${selectedPersonnelIds.length} personnel selected`;
     const selectAll = activityControl("activitySelectAllPersonnel");
     selectAll.checked = activityPeopleChoices.length > 0 && activityPeopleChoices.every(p => selectedPersonnelIds.includes(String(p.id)));

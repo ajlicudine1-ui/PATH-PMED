@@ -907,3 +907,25 @@ tbody tr:hover td {
     font-size: 12px;
     font-weight: 800;
 }
+
+
+/* =========================================
+   CALENDAR PERSONNEL - ONE NAME PER LINE
+========================================= */
+
+#activityModal #activityPersonnelToggle {
+    max-height: 220px;
+    overflow-y: auto;
+    align-items: flex-start;
+    scrollbar-width: thin;
+}
+
+#activityModal #activityPersonnelLabel {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+
+#activityModal #activityPersonnelToggle svg {
+    margin-top: 3px;
+}
