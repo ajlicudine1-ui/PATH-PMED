@@ -903,3 +903,24 @@
         max-height: 180px;
     }
 }
+
+
+/* =========================================
+   VIEWER ACTIVITY DETAILS - SCROLLABLE PERSONNEL
+========================================= */
+
+#viewerActivityModal .calendar-modal-card {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#viewerActivityModal #viewerActivityPersonnel {
+    max-height: 220px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    white-space: pre-wrap;
+    padding-right: 8px;
+}
