@@ -1440,7 +1440,7 @@ body.admin-page.users-auth-loading:not(.auth-ready) #userModal {
 }
 
 body.admin-page.users-auth-loading:not(.auth-ready) .users-card::after {
-    content: "Verifying administrator access...";
+    content: none;
     display: block;
     padding: 12px;
     text-align: center;
