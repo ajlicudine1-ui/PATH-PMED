@@ -225,7 +225,7 @@ nav.insertAdjacentHTML("beforeend", `
 
             <img
 
-                src="/images/manage.jpg"
+                src="/images/manage.png"
 
                 alt="Manage Users"
 
