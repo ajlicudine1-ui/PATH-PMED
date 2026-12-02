@@ -179,6 +179,10 @@ async function loadPathDashboardPermissions() {
     } finally {
         pathDashboardPermissionsReady = true;
         applyPathDashboardPermissions();
+        // Refresh existing entries if activities loaded before permissions.
+        if (calendarActivities.length) {
+            renderCalendar();
+        }
     }
 }
 
@@ -193,6 +197,22 @@ function pathCanManageActivity(activity) {
         (!Array.isArray(activity.team_ids) || (activity.team_ids.length === 1 && String(activity.team_ids[0]) === String(teamId))) &&
         (!Array.isArray(activity.sections) || (activity.sections.length === 1 && String(activity.sections[0]?.id) === String(teamId)));
 }
+// Visual highlighting only; does not grant editing permissions.
+function pathIsOwnSectionActivity(activity) {
+    const profile = pathDashboardPermissions;
+    if (!pathDashboardPermissionsReady || !profile ||
+        !["section_editor", "office_head"].includes(profile.role) ||
+        profile.team_id == null || !activity) {
+        return false;
+    }
+    const sectionId = String(profile.team_id);
+    return String(activity.team_id ?? "") === sectionId ||
+        (Array.isArray(activity.team_ids) &&
+            activity.team_ids.some(id => String(id) === sectionId)) ||
+        (Array.isArray(activity.sections) &&
+            activity.sections.some(section => String(section?.id ?? "") === sectionId));
+}
+
 function pathCanCreateActivity() {
     return pathDashboardPermissionsReady && (pathIsAdmin() || (pathHasSectionEditorAccess() && getPathPermissions()?.team_id != null));
 }
@@ -1300,15 +1320,17 @@ function renderCalendar() {
                     const teamCode =
                         (activity.sections || []).map(team => team.code).filter(Boolean).join(", ") ||
                         activity.teams?.code || "";
+                    const ownSection =
+                        pathIsOwnSectionActivity(activity);
                     return `
                         <button
                             type="button"
-                            class="calendar-activity"
+                            class="calendar-activity${ownSection ? " calendar-activity-own-section" : ""}"
                             data-activity-id="${escapeDashboardHTML(
                                 activity.id
                             )}"
                             title="${escapeDashboardHTML(
-                                activity.title
+                                ownSection ? `${activity.title} — Your section` : activity.title
                             )}"
                         >
                             <span class="calendar-activity-title">

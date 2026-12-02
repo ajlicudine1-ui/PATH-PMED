@@ -888,3 +888,22 @@ tbody tr:hover td {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* =========================================
+   CALENDAR - OWN SECTION HIGHLIGHT
+========================================= */
+
+#calendarGrid .calendar-activity.calendar-activity-own-section {
+    box-sizing: border-box;
+    padding: 8px 7px;
+    font-size: 12px;
+    font-weight: 800;
+    border: 2px solid currentColor;
+    box-shadow: inset 3px 0 0 currentColor;
+}
+
+#calendarGrid .calendar-activity-own-section .calendar-activity-title {
+    font-size: 12px;
+    font-weight: 800;
+}
