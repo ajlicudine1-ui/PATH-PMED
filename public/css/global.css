@@ -105,6 +105,49 @@ body.admin-page.auth-ready {
 
 
 /* =========================================
+   DASHBOARD AUTH LOADING
+   Show the layout while server permissions are verified.
+========================================= */
+
+body.admin-page.dashboard-auth-loading:not(.auth-ready)::before {
+    content: none;
+}
+
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #sidebarContainer,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) .main-content {
+    visibility: visible;
+}
+
+/* Keep management controls and activity details hidden until verified. */
+body.admin-page.dashboard-auth-loading:not(.auth-ready) button,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) input,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) select,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) textarea,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #sidebarContainer a[href*="manage-users"],
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #sidebarContainer a[href*="users.html"],
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #dashboardTableBody,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #calendarGrid,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) .stat-card strong,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) #manageSectionsView,
+body.admin-page.dashboard-auth-loading:not(.auth-ready) .modal-overlay {
+    visibility: hidden !important;
+}
+
+body.admin-page.dashboard-auth-loading:not(.auth-ready) .calendar-card::after {
+    content: "Loading activities...";
+    display: block;
+    padding: 12px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+body.admin-page.dashboard-auth-loading [hidden] {
+    display: none !important;
+}
+
+
+/* =========================================
    LINKS
 ========================================= */
 
