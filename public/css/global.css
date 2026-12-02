@@ -1410,3 +1410,44 @@ table tbody tr:hover td {
     }
 }
 
+
+
+/* =========================================
+   MANAGE USERS AUTH LOADING
+   Show the static layout while permissions are checked.
+========================================= */
+
+body.admin-page.users-auth-loading:not(.auth-ready)::before {
+    content: none;
+}
+
+body.admin-page.users-auth-loading:not(.auth-ready) #sidebarContainer,
+body.admin-page.users-auth-loading:not(.auth-ready) .main-content {
+    visibility: visible;
+}
+
+body.admin-page.users-auth-loading:not(.auth-ready) button,
+body.admin-page.users-auth-loading:not(.auth-ready) input,
+body.admin-page.users-auth-loading:not(.auth-ready) select,
+body.admin-page.users-auth-loading:not(.auth-ready) textarea,
+body.admin-page.users-auth-loading:not(.auth-ready) #sidebarContainer a[href*="manage-users"],
+body.admin-page.users-auth-loading:not(.auth-ready) #sidebarContainer a[href*="users.html"],
+body.admin-page.users-auth-loading:not(.auth-ready) #usersTableBody,
+body.admin-page.users-auth-loading:not(.auth-ready) .users-stat strong,
+body.admin-page.users-auth-loading:not(.auth-ready) #usersFeedback,
+body.admin-page.users-auth-loading:not(.auth-ready) #userModal {
+    visibility: hidden !important;
+}
+
+body.admin-page.users-auth-loading:not(.auth-ready) .users-card::after {
+    content: "Verifying administrator access...";
+    display: block;
+    padding: 12px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+body.admin-page.users-auth-loading [hidden] {
+    display: none !important;
+}
