@@ -881,6 +881,44 @@ async function refreshSidebarAfterSectionChange() {
 // ============================================
 // CALENDAR HELPERS
 // ============================================
+// ============================================
+// SECTION COLOR PALETTE
+// ============================================
+const pathSectionColors = Object.freeze({
+    PMED: ["#14532D", "#DCFCE7"],
+    PPS: ["#1D4ED8", "#DBEAFE"],
+    MES: ["#6D28D9", "#EDE9FE"],
+    IMS: ["#0E7490", "#CFFAFE"],
+    AMIA: ["#A16207", "#FEF9C3"],
+    RSBSA: ["#C2410C", "#FFEDD5"],
+    F2C2: ["#BE185D", "#FCE7F3"],
+    RAFC: ["#0F766E", "#CCFBF1"],
+    GENERAL: ["#475569", "#F1F5F9"]
+});
+
+function pathSectionColor(code) {
+    const key = String(code || "GENERAL").trim().toUpperCase();
+    return Object.hasOwn(pathSectionColors, key)
+        ? pathSectionColors[key]
+        : pathSectionColors.GENERAL;
+}
+
+function pathSectionDot(code) {
+    return `<span aria-hidden="true" class="path-section-dot" style="background:${pathSectionColor(code)[0]}"></span>`;
+}
+
+function pathRenderCalendarLegend() {
+    let legend = document.getElementById("pathCalendarLegend");
+    if (!legend) {
+        legend = document.createElement("div");
+        legend.id = "pathCalendarLegend";
+        calendarGrid.before(legend);
+    }
+    legend.innerHTML = Object.keys(pathSectionColors).map(code =>
+        `<span>${pathSectionDot(code)}${code === "GENERAL" ? "All PMED / General" : code}</span>`
+    ).join("");
+}
+
 function padCalendarNumber(value) {
     return String(value)
         .padStart(2, "0");
@@ -1209,6 +1247,40 @@ function ensureCalendarInteractionStyles() {
                 0 2px 7px
                 rgba(20, 83, 45, 0.08);
         }
+        .path-section-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex: 0 0 9px;
+            margin-right: 4px;
+        }
+        #pathCalendarLegend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            padding: 8px 0;
+            font-size: 11px;
+        }
+        #pathCalendarLegend > span {
+            display: inline-flex;
+            align-items: center;
+        }
+        .calendar-activity.path-colored-activity {
+            background: var(--path-section-bg) !important;
+            color: var(--path-section-ink) !important;
+            border-color: var(--path-section-ink) !important;
+        }
+        .calendar-activity.path-colored-activity .calendar-activity-title,
+        .calendar-activity.path-colored-activity .calendar-activity-team {
+            color: inherit !important;
+        }
+        .calendar-activity.path-colored-activity:hover {
+            filter: brightness(0.96);
+        }
+        .calendar-activity.path-colored-activity.calendar-activity-own-section {
+            border-width: 2px;
+        }
         .calendar-activity-title {
             font-weight: 700;
         }
@@ -1237,6 +1309,7 @@ function renderCalendar() {
         return;
     }
     ensureCalendarInteractionStyles();
+    pathRenderCalendarLegend();
     const year =
         calendarCurrentDate
             .getFullYear();
@@ -1320,12 +1393,15 @@ function renderCalendar() {
                     const teamCode =
                         (activity.sections || []).map(team => team.code).filter(Boolean).join(", ") ||
                         activity.teams?.code || "";
+                    const sectionCodes = teamCode ? teamCode.split(", ") : ["GENERAL"];
+                    const [ink, background] = pathSectionColor(sectionCodes.length === 1 ? sectionCodes[0] : "GENERAL");
                     const ownSection =
                         pathIsOwnSectionActivity(activity);
                     return `
                         <button
                             type="button"
-                            class="calendar-activity${ownSection ? " calendar-activity-own-section" : ""}"
+                            class="calendar-activity path-colored-activity${ownSection ? " calendar-activity-own-section" : ""}"
+                            style="--path-section-ink:${ink};--path-section-bg:${background}"
                             data-activity-id="${escapeDashboardHTML(
                                 activity.id
                             )}"
@@ -1340,7 +1416,7 @@ function renderCalendar() {
                             </span>
                             ${
                                 teamCode
-                                    ? `<span class="calendar-activity-team">${escapeDashboardHTML(teamCode)}</span>`
+                                    ? `<span class="calendar-activity-team">${sectionCodes.map(pathSectionDot).join("")}${escapeDashboardHTML(teamCode)}</span>`
                                     : ""
                             }
                         </button>
@@ -1439,6 +1515,10 @@ function renderActivitySelections() {
     const view = activityFormMode === "view";
     const teamLocked = view || !pathIsAdmin() || activitySaving;
     const all = activityControl("activityAllTeams");
+    const allLabel = all.closest("label");
+    if (allLabel && !allLabel.querySelector(".path-section-dot")) {
+        all.insertAdjacentHTML("afterend", pathSectionDot("GENERAL"));
+    }
     all.checked = selectedTeamIds.length === 0;
     all.disabled = teamLocked || !activitySectionsReady;
     activityControl("activityTeamLabel").textContent = selectedTeamIds.length
@@ -1447,7 +1527,7 @@ function renderActivitySelections() {
     const teamOptions = activityControl("activityTeamOptions");
     const teamMarkup = activityTeamChoices
         .filter(t => !teamLocked || selectedTeamIds.includes(String(t.id)))
-        .map(t => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(t.id)}" ${selectedTeamIds.includes(String(t.id)) ? "checked" : ""} ${teamLocked || !activitySectionsReady ? "disabled" : ""}><span>${escapeDashboardHTML(t.code)} - ${escapeDashboardHTML(t.name)}</span></label>`).join("");
+        .map(t => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(t.id)}" ${selectedTeamIds.includes(String(t.id)) ? "checked" : ""} ${teamLocked || !activitySectionsReady ? "disabled" : ""}><span>${pathSectionDot(t.code)}${escapeDashboardHTML(t.code)} - ${escapeDashboardHTML(t.name)}</span></label>`).join("");
     if (teamOptions.dataset.renderedMarkup !== teamMarkup) {
         const focusedValue = teamOptions.contains(document.activeElement) ? document.activeElement.value : null;
         teamOptions.innerHTML = teamMarkup;

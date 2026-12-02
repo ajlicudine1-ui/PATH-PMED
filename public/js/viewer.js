@@ -477,6 +477,84 @@ function renderViewerAssignments(records) {
 // VIEWER CALENDAR HELPERS
 // ============================================
 
+// ============================================
+// SECTION COLOR PALETTE
+// ============================================
+const pathSectionColors = Object.freeze({
+    PMED: ["#14532D", "#DCFCE7"],
+    PPS: ["#1D4ED8", "#DBEAFE"],
+    MES: ["#6D28D9", "#EDE9FE"],
+    IMS: ["#0E7490", "#CFFAFE"],
+    AMIA: ["#A16207", "#FEF9C3"],
+    RSBSA: ["#C2410C", "#FFEDD5"],
+    F2C2: ["#BE185D", "#FCE7F3"],
+    RAFC: ["#0F766E", "#CCFBF1"],
+    GENERAL: ["#475569", "#F1F5F9"]
+});
+
+function pathSectionColor(code) {
+    const key = String(code || "GENERAL").trim().toUpperCase();
+    return Object.hasOwn(pathSectionColors, key)
+        ? pathSectionColors[key]
+        : pathSectionColors.GENERAL;
+}
+
+function pathSectionDot(code) {
+    return `<span aria-hidden="true" class="path-section-dot" style="background:${pathSectionColor(code)[0]}"></span>`;
+}
+
+function pathRenderCalendarLegend() {
+    let legend = document.getElementById("pathCalendarLegend");
+    if (!legend) {
+        legend = document.createElement("div");
+        legend.id = "pathCalendarLegend";
+        viewerCalendarGrid.before(legend);
+    }
+    legend.innerHTML = Object.keys(pathSectionColors).map(code =>
+        `<span>${pathSectionDot(code)}${code === "GENERAL" ? "All PMED / General" : code}</span>`
+    ).join("");
+}
+
+function ensureViewerSectionColorStyles() {
+    if (document.getElementById("pathViewerSectionColorStyles")) return;
+    const style = document.createElement("style");
+    style.id = "pathViewerSectionColorStyles";
+    style.textContent = `
+        .path-section-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex: 0 0 9px;
+            margin-right: 4px;
+        }
+        #pathCalendarLegend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            padding: 8px 0;
+            font-size: 11px;
+        }
+        #pathCalendarLegend > span {
+            display: inline-flex;
+            align-items: center;
+        }
+        .calendar-activity.path-colored-activity {
+            background: var(--path-section-bg) !important;
+            color: var(--path-section-ink) !important;
+            border-color: var(--path-section-ink) !important;
+        }
+        .calendar-activity.path-colored-activity .calendar-activity-title,
+        .calendar-activity.path-colored-activity .calendar-activity-team {
+            color: inherit !important;
+        }
+        .calendar-activity.path-colored-activity:hover {
+            filter: brightness(0.96);
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 function padViewerCalendarNumber(value) {
 
     return String(value)
@@ -616,6 +694,9 @@ function renderViewerCalendar() {
     }
 
 
+    ensureViewerSectionColorStyles();
+    pathRenderCalendarLegend();
+
     const year =
         viewerCalendarCurrentDate
             .getFullYear();
@@ -724,12 +805,17 @@ function renderViewerCalendar() {
                             .map(section => section.code || section.name)
                             .filter(Boolean)
                             .join(", ") || "All";
+                    const sectionCodes = getViewerActivitySections(activity)
+                        .map(section => section.code || section.name)
+                        .filter(Boolean);
+                    const [ink, background] = pathSectionColor(sectionCodes.length === 1 ? sectionCodes[0] : "GENERAL");
 
 
                     return `
                         <button
                             type="button"
-                            class="calendar-activity viewer-calendar-activity"
+                            class="calendar-activity viewer-calendar-activity path-colored-activity"
+                            style="--path-section-ink:${ink};--path-section-bg:${background}"
                             data-activity-id="${escapeViewerHTML(
                                 activity.id
                             )}"
@@ -742,7 +828,7 @@ function renderViewerCalendar() {
 
                             ${
                                 teamCode
-                                    ? `<span class="calendar-activity-team">${escapeViewerHTML(teamCode)}</span>`
+                                    ? `<span class="calendar-activity-team">${(sectionCodes.length ? sectionCodes : ["GENERAL"]).map(pathSectionDot).join("")}${escapeViewerHTML(teamCode)}</span>`
                                     : ""
                             }
                         </button>

@@ -214,8 +214,8 @@
     border: 0;
     border-radius: 7px;
 
-    background: var(--green-soft);
-    color: var(--green-dark);
+    background: var(--path-section-bg, var(--green-soft));
+    color: var(--path-section-ink, var(--green-dark));
 
     text-align: left;
 
@@ -227,8 +227,13 @@
     overflow: hidden;
 }
 
+.calendar-activity.path-colored-activity {
+    border-left: 3px solid var(--path-section-ink, var(--green-dark));
+    box-sizing: border-box;
+}
+
 .calendar-activity:hover {
-    background: #dff0e3;
+    background: var(--path-section-bg, #dff0e3);
 }
 
 .calendar-activity-time,
