@@ -555,6 +555,33 @@
                 </div>
 
 
+                <!-- ACTIVITY VENUE AND STATUS -->
+                <div class="calendar-form-grid">
+
+                    <div class="form-group">
+                        <label for="activityVenue">Venue</label>
+                        <input type="text" id="activityVenue" maxlength="300"
+                            placeholder="Enter activity venue" autocomplete="off">
+                    </div>
+
+                    <div class="form-group" id="activityStatusGroup" hidden>
+                        <label for="activityStatus">Activity Status</label>
+                        <select id="activityStatus">
+                            <option value="Scheduled">Scheduled</option>
+                            <option value="Rescheduled">Rescheduled</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                            <option value="Postponed">Postponed</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <div class="form-group" id="activityOriginalScheduleGroup" hidden>
+                    <label>Original Schedule</label>
+                    <p id="activityOriginalSchedule"></p>
+                </div>
+
                 <div class="form-group">
 
                     <label for="activityDescription">
@@ -570,6 +597,23 @@
 
                 </div>
 
+
+                <!-- ACTIVITY REMARKS -->
+                <div class="form-group">
+                    <label for="activityRemarks">Remarks</label>
+                    <textarea id="activityRemarks" rows="3" maxlength="1000"
+                        placeholder="Enter remarks or reason for rescheduling"></textarea>
+                    <small id="activityRemarksHint">Required when rescheduling, cancelling, or postponing.</small>
+                </div>
+
+                <div class="calendar-modal-actions" id="activityExtraActions" hidden>
+                    <button type="button" class="cancel-button" id="rescheduleActivityBtn" hidden>
+                        Reschedule Activity
+                    </button>
+                    <button type="button" class="cancel-button" id="activityHistoryBtn" hidden>
+                        Activity History
+                    </button>
+                </div>
 
                 <div class="modal-actions calendar-modal-actions">
 
@@ -612,6 +656,27 @@
 
     </div>
 
+
+    <!-- =========================================
+         ACTIVITY HISTORY MODAL
+    ========================================== -->
+    <div class="modal-overlay" id="activityHistoryModal" role="dialog"
+        aria-modal="true" aria-labelledby="activityHistoryTitle">
+        <div class="modal-card calendar-modal-card">
+            <div class="modal-header">
+                <div>
+                    <h2 id="activityHistoryTitle">Activity History</h2>
+                    <p id="activityHistoryDescription">Previous schedules and activity changes.</p>
+                </div>
+                <button type="button" class="modal-close" id="closeActivityHistoryModal"
+                    aria-label="Close">&times;</button>
+            </div>
+            <div id="activityHistoryList" aria-live="polite"></div>
+            <div class="modal-actions">
+                <button type="button" class="cancel-button" id="cancelActivityHistory">Close</button>
+            </div>
+        </div>
+    </div>
 
     <!-- =========================================
          ADD / EDIT SECTION MODAL

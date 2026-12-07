@@ -22,6 +22,10 @@ const ACTIVITY_SELECT = `
     team_id,
     created_at,
     updated_at,
+    venue,
+    status,
+    original_start_date,
+    original_end_date,
     teams!calendar_activities_team_id_fkey(
         id,
         code,
@@ -353,7 +357,7 @@ export default async function handler(req, res) {
             } =
                 await supabaseAdmin
                     .from("calendar_activities")
-                    .select(ACTIVITY_SELECT)
+                    .select(ACTIVITY_SELECT + ", remarks")
                     .eq(
                         "id",
                         id
@@ -409,7 +413,10 @@ export default async function handler(req, res) {
                 teamId,
                 teamIds,
                 personnelIds,
-                description
+                description,
+                venue,
+                remarks,
+                status
             } = req.body || {};
 
 
@@ -506,17 +513,17 @@ export default async function handler(req, res) {
             // ==========================================
 
             const cleanTitle =
-                String(title || "")
+                String(title === undefined ? currentActivity.title : title || "")
                     .trim();
 
 
             const cleanDate =
-                String(activityDate || "")
+                String(activityDate === undefined ? currentActivity.activity_date : activityDate || "")
                     .trim();
 
 
             const cleanEndDate =
-                String(endDate || "")
+                String(endDate === undefined ? currentActivity.end_date : endDate || "")
                     .trim();
 
 
@@ -583,6 +590,44 @@ export default async function handler(req, res) {
             // DETERMINE SECTION EDITOR RESTRICTION
             // ==========================================
 
+            // ==========================================
+            // VALIDATE STATUS AND RESCHEDULING REMARKS
+            // ==========================================
+
+            const cleanStatus =
+                status === undefined
+                    ? currentActivity.status
+                    : status;
+
+            const cleanRemarks =
+                cleanNullableValue(remarks);
+
+            const datesChanged =
+                cleanDate !== currentActivity.activity_date ||
+                cleanEndDate !== currentActivity.end_date;
+
+            const statusChanged =
+                cleanStatus !== currentActivity.status;
+
+            if (!["Scheduled", "Rescheduled", "Completed", "Cancelled", "Postponed"].includes(cleanStatus)) {
+                return res.status(400).json({
+                    error: "Invalid activity status."
+                });
+            }
+
+            if ((datesChanged || (statusChanged && ["Cancelled", "Postponed"].includes(cleanStatus))) && !cleanRemarks) {
+                return res.status(400).json({
+                    error: "Remarks are required for this change."
+                });
+            }
+
+            if (!datesChanged && statusChanged && cleanStatus === "Rescheduled") {
+                return res.status(400).json({
+                    error: "New schedule dates are required."
+                });
+            }
+
+
             const officeRestriction =
                 isSectionEditor(auth)
 
@@ -621,7 +666,9 @@ export default async function handler(req, res) {
 
                             p_description:
                                 cleanNullableValue(
-                                    description
+                                    description === undefined
+                                        ? currentActivity.description
+                                        : description
                                 ),
 
                             p_teams:
@@ -631,7 +678,21 @@ export default async function handler(req, res) {
                                 selectedPersonnelIds,
 
                             p_office:
-                                officeRestriction
+                                officeRestriction,
+
+                            p_venue:
+                                cleanNullableValue(venue === undefined ? currentActivity.venue : venue),
+
+                            p_remarks:
+                                datesChanged || statusChanged || remarks !== undefined
+                                    ? cleanRemarks
+                                    : currentActivity.remarks,
+
+                            p_status:
+                                cleanStatus,
+
+                            p_user:
+                                auth.user.id
 
                         }
                     );
@@ -672,6 +733,12 @@ export default async function handler(req, res) {
                         });
                 }
 
+
+                if (["Remarks are required", "New schedule dates are required", "Invalid activity status"].some(message => updateError.message.includes(message))) {
+                    return res.status(400).json({
+                        error: updateError.message
+                    });
+                }
 
                 if (
                     updateError.message.includes(

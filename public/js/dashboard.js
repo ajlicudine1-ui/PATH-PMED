@@ -123,6 +123,128 @@ let activityPersonnelError = "";
 let activitySaving = false;
 const activityPersonnelCache = new Map();
 let activityModalGeneration = 0;
+let pathCurrentActivity = null;
+let pathHistoryRequest = 0;
+
+// ============================================
+// ACTIVITY STATUS AND HISTORY CONTROLS
+// ============================================
+const pathActivityStatuses = ["Scheduled", "Rescheduled", "Completed", "Cancelled", "Postponed"];
+const pathVenue = activityControl("activityVenue");
+const pathStatus = activityControl("activityStatus");
+const pathRemarks = activityControl("activityRemarks");
+const pathHistoryModal = activityControl("activityHistoryModal");
+const pathHistoryList = activityControl("activityHistoryList");
+
+function pathScheduleLabel(start, end) {
+    return start ? (end && end !== start ? `${start} – ${end}` : start) : "Not recorded";
+}
+
+function pathSetupActivityDetails(activity, editable) {
+    pathCurrentActivity = activity;
+    pathVenue.value = activity?.venue || "";
+    pathVenue.disabled = !editable;
+    pathStatus.value = activity?.status || "Scheduled";
+    pathStatus.disabled = !editable;
+    pathRemarks.value = "";
+    pathRemarks.required = false;
+    pathRemarks.disabled = !editable;
+    pathRemarks.closest(".form-group").hidden = !editable;
+    activityControl("activityStatusGroup").hidden = !activity;
+    activityControl("activityOriginalScheduleGroup").hidden = !activity;
+    activityControl("activityOriginalSchedule").textContent = pathScheduleLabel(
+        activity?.original_start_date || activity?.activity_date,
+        activity?.original_end_date || activity?.end_date
+    );
+    activityControl("activityExtraActions").hidden = !activity;
+    activityControl("rescheduleActivityBtn").hidden = !activity || !editable;
+    activityControl("activityHistoryBtn").hidden = !activity;
+    activityControl("activityRemarksHint").textContent = "Enter new remarks for this change. Previous remarks are available in Activity History.";
+}
+
+function pathDatesChanged() {
+    return !!pathCurrentActivity && (activityDateInput.value !== pathCurrentActivity.activity_date ||
+        activityEndDateInput.value !== (pathCurrentActivity.end_date || pathCurrentActivity.activity_date));
+}
+
+function pathSyncActivityStatus() {
+    if (!pathCurrentActivity || activityFormMode !== "edit") return;
+    if (pathDatesChanged()) pathStatus.value = "Rescheduled";
+    else if (pathStatus.value === "Rescheduled" && pathCurrentActivity.status !== "Rescheduled") {
+        pathStatus.value = pathCurrentActivity.status || "Scheduled";
+    }
+    pathRemarks.required = pathDatesChanged() ||
+        (pathStatus.value !== pathCurrentActivity.status && ["Cancelled", "Postponed"].includes(pathStatus.value));
+}
+
+function pathCloseHistory() {
+    ++pathHistoryRequest;
+    pathHistoryModal.classList.remove("show");
+    if (activityModal.classList.contains("show")) {
+        activityModal.style.visibility = "";
+        activityControl("activityHistoryBtn").focus();
+    }
+}
+
+async function pathOpenHistory() {
+    if (!selectedActivityId || !pathDashboardPermissionsReady || !pathDashboardPermissions || activitySaving) return;
+    const id = selectedActivityId;
+    const request = ++pathHistoryRequest;
+    pathHistoryList.textContent = "Loading activity history...";
+    activityModal.style.visibility = "hidden";
+    pathHistoryModal.classList.add("show");
+    activityControl("closeActivityHistoryModal").focus();
+    try {
+        const headers = await getAdminAuthHeaders(false);
+        const response = await fetch(`/api/activity-history?activityId=${encodeURIComponent(id)}`, { headers, cache: "no-store" });
+        const history = await response.json();
+        if (request !== pathHistoryRequest) return;
+        if (!response.ok || !Array.isArray(history)) throw new Error(history.error || "Unable to load history.");
+        pathHistoryList.replaceChildren();
+        if (!history.length) pathHistoryList.textContent = "No recorded history yet.";
+        for (const item of history) {
+            const entry = document.createElement("div");
+            entry.className = "path-activity-history-entry";
+            const heading = document.createElement("strong");
+            heading.textContent = item.action || "Updated";
+            entry.appendChild(heading);
+            const lines = [
+                new Date(item.created_at).toLocaleString(),
+                `By: ${item.changed_by_name || "Unknown user"}`,
+                `Previous schedule: ${pathScheduleLabel(item.old_start_date, item.old_end_date)}`,
+                `New schedule: ${pathScheduleLabel(item.new_start_date, item.new_end_date)}`,
+                `Status: ${item.old_status || "—"} → ${item.new_status || "—"}`,
+                `Venue: ${item.old_venue || "—"} → ${item.new_venue || "—"}`,
+                `Remarks: ${item.remarks || "—"}`
+            ];
+            for (const line of lines) {
+                const detail = document.createElement("p");
+                detail.textContent = line;
+                entry.appendChild(detail);
+            }
+            pathHistoryList.appendChild(entry);
+        }
+    } catch (error) {
+        if (request === pathHistoryRequest) pathHistoryList.textContent = error.message;
+    }
+}
+
+activityControl("activityHistoryBtn").addEventListener("click", pathOpenHistory);
+activityControl("closeActivityHistoryModal").addEventListener("click", pathCloseHistory);
+activityControl("cancelActivityHistory").addEventListener("click", pathCloseHistory);
+pathHistoryModal.addEventListener("click", event => {
+    if (event.target === pathHistoryModal) pathCloseHistory();
+});
+activityControl("rescheduleActivityBtn").addEventListener("click", () => {
+    if (!pathCanManageActivity(pathCurrentActivity) || activitySaving) return;
+    activityModalTitle.textContent = "Reschedule Activity";
+    activityModalDescription.textContent = "Choose new dates and enter the reason for rescheduling.";
+    activityDateInput.focus();
+});
+for (const id of ["activityDate", "activityEndDate", "activityStatus"]) {
+    activityControl(id).addEventListener("change", pathSyncActivityStatus);
+}
+
 
 const activityEndDateInput =
     document.getElementById(
@@ -1365,6 +1487,23 @@ function ensureCalendarInteractionStyles() {
         .calendar-activity-title {
             font-weight: 700;
         }
+        .path-activity-status {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+        }
+        #activityHistoryList {
+            max-height: 55vh;
+            overflow-y: auto;
+        }
+        .path-activity-history-entry {
+            border-bottom: 1px solid #d5e7db;
+            padding: 12px 0;
+            overflow-wrap: anywhere;
+        }
+        .path-activity-history-entry p { margin: 5px 0; white-space: pre-wrap; }
+        #activityForm [hidden] { display: none !important; }
+        #activityModal .calendar-modal-card { max-height: 90vh; overflow-y: auto; }
         .calendar-activity-time {
             color: #2f7f49;
             font-weight: 700;
@@ -1496,6 +1635,8 @@ function renderCalendar() {
                                     activity.title
                                 )}
                             </span>
+                            ${activity.status && activity.status !== "Scheduled" && pathActivityStatuses.includes(activity.status)
+                                ? `<span class="path-activity-status">${escapeDashboardHTML(activity.status)}</span>` : ""}
                             ${
                                 teamCode
                                     ? `<span class="calendar-activity-team">${sectionCodes.map(pathSectionDot).join("")}${escapeDashboardHTML(teamCode)}</span>`
@@ -1757,6 +1898,7 @@ function openActivityModalForAdd(
     [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
         if (input) input.disabled = false;
     });
+    pathSetupActivityDetails(null, true);
     prepareActivitySelections();
     activityModalTitle.textContent =
         "Add Activity";
@@ -1814,6 +1956,7 @@ function openActivityModalForEdit(
     [activityTitleInput, activityDateInput, activityEndDateInput, activityDescriptionInput].forEach(input => {
         if (input) input.disabled = !editable;
     });
+    pathSetupActivityDetails(activity, editable);
     prepareActivitySelections(activity);
     activityModal?.classList.add(
         "show"
@@ -1822,6 +1965,8 @@ function openActivityModalForEdit(
         "hidden";
 }
 function closeActivityModalWindow() {
+    pathCloseHistory();
+    pathCurrentActivity = null;
     clearTimeout(activityPersonnelTimer);
     activityPersonnelCache.clear();
     activitySectionsReady = false;
@@ -1959,17 +2104,17 @@ calendarGrid?.addEventListener(
 );
 closeActivityModal?.addEventListener(
     "click",
-    closeActivityModalWindow
+    () => { if (!activitySaving) closeActivityModalWindow(); }
 );
 cancelActivity?.addEventListener(
     "click",
-    closeActivityModalWindow
+    () => { if (!activitySaving) closeActivityModalWindow(); }
 );
 activityModal?.addEventListener(
     "click",
     event => {
         if (
-            event.target ===
+            !activitySaving && event.target ===
             activityModal
         ) {
             closeActivityModalWindow();
@@ -2002,6 +2147,14 @@ activityForm?.addEventListener(
             return;
         }
         const personnelIds = [...selectedPersonnelIds];
+        const venue = pathVenue.value.trim();
+        const remarks = pathRemarks.value.trim();
+        const status = pathDatesChanged() ? "Rescheduled" : pathStatus.value;
+        if ((pathDatesChanged() || (pathCurrentActivity && status !== pathCurrentActivity.status && ["Cancelled", "Postponed"].includes(status))) && !remarks) {
+            alert("Remarks are required for this change.");
+            pathRemarks.focus();
+            return;
+        }
         const endDate =
             activityEndDateInput
                 .value;
@@ -2055,7 +2208,10 @@ activityForm?.addEventListener(
                                 endDate,
                                 teamIds,
                                 personnelIds,
-                                description
+                                description,
+                                venue,
+                                status,
+                                ...(remarks ? { remarks } : {})
                             })
                     }
                 );
@@ -2105,7 +2261,7 @@ activityForm?.addEventListener(
 deleteActivityBtn?.addEventListener(
     "click",
     async () => {
-        if (!selectedActivityId) {
+        if (!selectedActivityId || activitySaving) {
             return;
         }
         const activityForPermission = calendarActivities.find(a => String(a.id) === String(selectedActivityId));

@@ -21,6 +21,10 @@ const ACTIVITY_SELECT = `
     team_id,
     created_at,
     updated_at,
+    venue,
+    status,
+    original_start_date,
+    original_end_date,
     teams!calendar_activities_team_id_fkey(
         id,
         code,
@@ -275,7 +279,9 @@ export default async function handler(req, res) {
                 teamId,
                 teamIds,
                 personnelIds,
-                description
+                description,
+                venue,
+                remarks
             } = req.body || {};
 
 
@@ -486,7 +492,19 @@ export default async function handler(req, res) {
                                 selectedPersonnelIds,
 
                             p_office:
-                                officeRestriction
+                                officeRestriction,
+
+                            p_venue:
+                                cleanNullableValue(venue),
+
+                            p_remarks:
+                                cleanNullableValue(remarks),
+
+                            p_status:
+                                "Scheduled",
+
+                            p_user:
+                                auth.user.id
                         }
                     );
 

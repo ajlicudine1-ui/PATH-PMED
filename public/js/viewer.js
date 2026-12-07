@@ -626,6 +626,13 @@ function ensureViewerSectionColorStyles() {
         .calendar-activity.path-colored-activity .calendar-activity-team {
             color: inherit !important;
         }
+        .viewer-calendar-activity .calendar-activity-status {
+            display: block;
+            font-size: 10px;
+            font-weight: 600;
+            color: inherit;
+            white-space: normal;
+        }
         .calendar-activity.path-colored-activity:hover {
             filter: brightness(0.96);
         }
@@ -904,6 +911,9 @@ function renderViewerCalendar() {
                                     activity.title
                                 )}
                             </span>
+                            ${getViewerActivityStatus(activity) !== "Scheduled"
+                                ? `<span class="calendar-activity-status">${escapeViewerHTML(getViewerActivityStatus(activity))}</span>`
+                                : ""}
 
                             ${
                                 teamCode
@@ -1051,6 +1061,83 @@ function renderViewerActivityPersonnel(activity) {
         || "No personnel assigned.";
 }
 
+// ============================================
+// READ-ONLY ACTIVITY STATUS AND SCHEDULE DETAILS
+// ============================================
+
+function getViewerActivityStatus(activity) {
+
+    const statuses = [
+        "Scheduled",
+        "Rescheduled",
+        "Completed",
+        "Cancelled",
+        "Postponed"
+    ];
+
+    return statuses.includes(activity.status)
+        ? activity.status
+        : "Scheduled";
+}
+
+function renderViewerActivityScheduleDetails(activity) {
+
+    const details =
+        viewerActivityModal?.querySelector(".viewer-activity-details");
+
+    if (!details) return;
+
+    const originalStart =
+        activity.original_start_date || activity.activity_date;
+
+    const originalEnd =
+        activity.original_end_date || originalStart;
+
+    const fields = [
+        ["viewerActivityVenue", "Venue", activity.venue || "Not specified."],
+        ["viewerActivityStatus", "Activity Status", getViewerActivityStatus(activity)],
+        ["viewerActivityOriginalSchedule", "Original Schedule",
+            originalStart
+                ? (originalStart === originalEnd
+                    ? originalStart
+                    : `${originalStart} – ${originalEnd}`)
+                : "Not available."]
+    ];
+
+    for (const [id, labelText, content] of fields) {
+
+        let value = details.querySelector(`#${id}`);
+
+        if (!value) {
+
+            const field = document.createElement("div");
+            field.className = "viewer-activity-detail viewer-activity-detail-full";
+
+            const label = document.createElement("span");
+            label.textContent = labelText;
+
+            value = document.createElement("p");
+            value.id = id;
+            value.style.overflowWrap = "anywhere";
+
+            field.append(label, value);
+
+            const anchor = details.querySelector("#viewerActivityPersonnel")
+                ?.closest(".viewer-activity-detail") ||
+                viewerActivityDescription?.closest(".viewer-activity-detail");
+
+            if (anchor?.parentElement === details) {
+                details.insertBefore(field, anchor);
+            } else {
+                details.appendChild(field);
+            }
+        }
+
+        value.textContent = content;
+    }
+}
+
+
 function openViewerActivityModal(activity) {
 
     if (!activity) {
@@ -1080,6 +1167,7 @@ function openViewerActivityModal(activity) {
             .join(", ") || "All PMED / General";
 
     renderViewerActivityPersonnel(activity);
+    renderViewerActivityScheduleDetails(activity);
 
 
     viewerActivityDescription.textContent =
