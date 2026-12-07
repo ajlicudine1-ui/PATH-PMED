@@ -1068,19 +1068,135 @@
     display: none !important;
 }
 
+/* =========================================
+   ACTIVITY HISTORY - VERTICAL TIMELINE
+========================================= */
+
 #activityHistoryModal #activityHistoryList {
     max-height: 55vh;
     overflow-y: auto;
     scrollbar-width: thin;
+    padding: 4px 8px 4px 24px;
 }
 
-#activityHistoryModal #activityHistoryList .path-activity-history-entry {
-    margin-bottom: 10px;
-    padding: 14px 16px;
+#activityHistoryModal .path-activity-history-entry {
+    position: relative;
+    margin: 0 0 16px;
+    padding: 16px;
     border: 1px solid #d7e6dc;
-    border-radius: 9px;
-    background: #f8fcf9;
+    border-radius: 10px;
+    background: #ffffff;
     line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#activityHistoryModal .path-activity-history-entry::before {
+    content: "";
+    position: absolute;
+    left: -22px;
+    top: 21px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: #1f7a45;
+    box-shadow: 0 0 0 1px #1f7a45;
+}
+
+#activityHistoryModal .path-activity-history-entry:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: 36px;
+    bottom: -36px;
+    width: 2px;
+    background: #cfe3d5;
+}
+
+#activityHistoryModal .path-history-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+
+#activityHistoryModal .path-history-action {
+    font-size: 16px;
+    color: #14532d;
+}
+
+#activityHistoryModal .path-history-time,
+#activityHistoryModal .path-history-person {
+    font-size: 12px;
+    color: #66756d;
+}
+
+#activityHistoryModal .path-history-person {
+    margin: 4px 0 12px;
+}
+
+#activityHistoryModal .path-history-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+#activityHistoryModal .path-history-field {
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: #f3faf5;
+    font-size: 13px;
+}
+
+#activityHistoryModal .path-history-field:first-child {
+    grid-column: 1 / -1;
+}
+
+#activityHistoryModal .path-history-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #53645a;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+#activityHistoryModal .path-history-previous,
+#activityHistoryModal .path-history-current {
+    display: block;
+    white-space: pre-wrap;
+}
+
+#activityHistoryModal .path-history-previous {
+    color: #667085;
+}
+
+#activityHistoryModal .path-history-current {
+    color: #24352c;
+    font-weight: 600;
+}
+
+#activityHistoryModal .path-history-remarks {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-left: 3px solid #b9d2c1;
+    background: #f8faf9;
+    border-radius: 0 6px 6px 0;
+}
+
+#activityHistoryModal .path-history-remarks-text {
+    margin: 0;
+    color: #344054;
+    font-size: 13px;
+    white-space: pre-wrap;
+}
+
+@media (max-width: 600px) {
+    #activityHistoryModal .path-history-details {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 @media (max-width: 600px) {

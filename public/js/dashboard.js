@@ -203,25 +203,55 @@ async function pathOpenHistory() {
         pathHistoryList.replaceChildren();
         if (!history.length) pathHistoryList.textContent = "No recorded history yet.";
         for (const item of history) {
-            const entry = document.createElement("div");
+            const entry = document.createElement("article");
             entry.className = "path-activity-history-entry";
-            const heading = document.createElement("strong");
-            heading.textContent = item.action || "Updated";
-            entry.appendChild(heading);
-            const lines = [
-                new Date(item.created_at).toLocaleString(),
-                `By: ${item.changed_by_name || "Unknown user"}`,
-                `Previous schedule: ${pathScheduleLabel(item.old_start_date, item.old_end_date)}`,
-                `New schedule: ${pathScheduleLabel(item.new_start_date, item.new_end_date)}`,
-                `Status: ${item.old_status || "—"} → ${item.new_status || "—"}`,
-                `Venue: ${item.old_venue || "—"} → ${item.new_venue || "—"}`,
-                `Remarks: ${item.remarks || "—"}`
-            ];
-            for (const line of lines) {
-                const detail = document.createElement("p");
-                detail.textContent = line;
-                entry.appendChild(detail);
+
+            function addText(parent, tag, className, value) {
+                const element = document.createElement(tag);
+                element.className = className;
+                element.textContent = value;
+                parent.appendChild(element);
+                return element;
             }
+
+            const header = document.createElement("div");
+            header.className = "path-history-header";
+            entry.appendChild(header);
+            addText(header, "strong", "path-history-action", item.action || "Updated");
+            const timestamp = new Date(item.created_at);
+            addText(header, "span", "path-history-time",
+                item.created_at && !Number.isNaN(timestamp.getTime())
+                    ? timestamp.toLocaleString("en-PH", {
+                        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila"
+                    }) : "Date not recorded");
+            addText(entry, "p", "path-history-person", `By: ${item.changed_by_name || "Unknown user"}`);
+
+            const details = document.createElement("div");
+            details.className = "path-history-details";
+            entry.appendChild(details);
+            const created = item.action === "Created";
+            const fields = [
+                ["Schedule", pathScheduleLabel(item.old_start_date, item.old_end_date), pathScheduleLabel(item.new_start_date, item.new_end_date)],
+                ["Status", item.old_status || "—", item.new_status || "—"],
+                ["Venue", item.old_venue || "—", item.new_venue || "—"]
+            ];
+            for (const [label, previous, current] of fields) {
+                const field = document.createElement("div");
+                field.className = "path-history-field";
+                details.appendChild(field);
+                addText(field, "span", "path-history-label", label);
+                if (!created && previous !== current) {
+                    addText(field, "span", "path-history-previous", `Previous: ${previous}`);
+                    addText(field, "span", "path-history-current", `New: ${current}`);
+                } else {
+                    addText(field, "span", "path-history-current", current);
+                }
+            }
+            const remarks = document.createElement("div");
+            remarks.className = "path-history-remarks";
+            entry.appendChild(remarks);
+            addText(remarks, "span", "path-history-label", "Remarks");
+            addText(remarks, "p", "path-history-remarks-text", item.remarks || "No remarks recorded.");
             pathHistoryList.appendChild(entry);
         }
     } catch (error) {
@@ -1492,16 +1522,6 @@ function ensureCalendarInteractionStyles() {
             font-size: 10px;
             font-weight: 600;
         }
-        #activityHistoryList {
-            max-height: 55vh;
-            overflow-y: auto;
-        }
-        .path-activity-history-entry {
-            border-bottom: 1px solid #d5e7db;
-            padding: 12px 0;
-            overflow-wrap: anywhere;
-        }
-        .path-activity-history-entry p { margin: 5px 0; white-space: pre-wrap; }
         #activityForm [hidden] { display: none !important; }
         #activityModal .calendar-modal-card { max-height: 90vh; overflow-y: auto; }
         .calendar-activity-time {
