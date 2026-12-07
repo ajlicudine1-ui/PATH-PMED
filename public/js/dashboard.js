@@ -973,7 +973,7 @@ function pathRenderCalendarLegend() {
             ? pathCalendarSectionFilters.size === 0
             : pathCalendarSectionFilters.has(code);
         const label = code === "ALL" ? "All Sections" :
-            code === "GENERAL" ? "All PMED / General" : code;
+            code === "GENERAL" ? "PMED" : code;
         const [ink, background] = pathSectionColor(code);
         return `<button type="button" class="path-section-filter" data-section-filter="${escapeDashboardHTML(code)}" aria-pressed="${active}" style="--filter-ink:${ink};--filter-bg:${background}">${code === "ALL" ? "" : pathSectionDot(code)}${escapeDashboardHTML(label)}</button>`;
     }).join("");
