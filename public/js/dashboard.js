@@ -1045,6 +1045,7 @@ const pathSectionColors = Object.freeze({
     RSBSA: ["#C2410C", "#FFEDD5"],
     F2C2: ["#BE185D", "#FCE7F3"],
     RAFC: ["#0F766E", "#CCFBF1"],
+    "I-PLAN": ["#3730A3", "#E0E7FF"],
     GENERAL: ["#475569", "#F1F5F9"]
 });
 
@@ -1120,12 +1121,14 @@ function pathRenderCalendarLegend() {
         ...calendarActivities.flatMap(pathActivitySectionCodes),
         ...pathCalendarSectionFilters
     ]);
+    // General activities remain visible under All Sections.
+    codes.delete("GENERAL");
+    pathCalendarSectionFilters.delete("GENERAL");
     legend.innerHTML = ["ALL", ...codes].map(code => {
         const active = code === "ALL"
             ? pathCalendarSectionFilters.size === 0
             : pathCalendarSectionFilters.has(code);
-        const label = code === "ALL" ? "All Sections" :
-            code === "GENERAL" ? "PMED" : code;
+        const label = code === "ALL" ? "All Sections" : code;
         const [ink, background] = pathSectionColor(code);
         return `<button type="button" class="path-section-filter" data-section-filter="${escapeDashboardHTML(code)}" aria-pressed="${active}" style="--filter-ink:${ink};--filter-bg:${background}">${code === "ALL" ? "" : pathSectionDot(code)}${escapeDashboardHTML(label)}</button>`;
     }).join("");
