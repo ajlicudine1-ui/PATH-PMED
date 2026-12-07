@@ -1779,7 +1779,7 @@ function renderActivitySelections() {
     const teamOptions = activityControl("activityTeamOptions");
     const teamMarkup = activityTeamChoices
         .filter(t => !teamLocked || selectedTeamIds.includes(String(t.id)))
-        .map(t => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(t.id)}" ${selectedTeamIds.includes(String(t.id)) ? "checked" : ""} ${teamLocked || !activitySectionsReady ? "disabled" : ""}><span>${pathSectionDot(t.code)}${escapeDashboardHTML(t.code)} - ${escapeDashboardHTML(t.name)}</span></label>`).join("");
+        .map(t => `<label class="activity-checkbox-option"><input type="checkbox" value="${escapeDashboardHTML(t.id)}" ${selectedTeamIds.includes(String(t.id)) ? "checked" : ""} ${teamLocked || !activitySectionsReady ? "disabled" : ""}><span>${pathSectionDot(t.code)}${escapeDashboardHTML(t.code)}</span></label>`).join("");
     if (teamOptions.dataset.renderedMarkup !== teamMarkup) {
         const focusedValue = teamOptions.contains(document.activeElement) ? document.activeElement.value : null;
         teamOptions.innerHTML = teamMarkup;
