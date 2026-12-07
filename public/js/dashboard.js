@@ -907,16 +907,76 @@ function pathSectionDot(code) {
     return `<span aria-hidden="true" class="path-section-dot" style="background:${pathSectionColor(code)[0]}"></span>`;
 }
 
+// ============================================
+// CALENDAR SECTION FILTERS
+// ============================================
+const pathCalendarSectionFilters = new Set();
+
+function pathActivitySectionCodes(activity) {
+    const codes = (activity.sections || [])
+        .map(team => team.code)
+        .filter(Boolean);
+    if (!codes.length && activity.teams?.code) {
+        codes.push(activity.teams.code);
+    }
+    return codes.length
+        ? codes.map(code => String(code).trim().toUpperCase())
+        : ["GENERAL"];
+}
+
+function pathMatchesCalendarSection(activity) {
+    return pathCalendarSectionFilters.size === 0 ||
+        pathActivitySectionCodes(activity).some(
+            code => pathCalendarSectionFilters.has(code)
+        );
+}
+
 function pathRenderCalendarLegend() {
     let legend = document.getElementById("pathCalendarLegend");
     if (!legend) {
         legend = document.createElement("div");
         legend.id = "pathCalendarLegend";
-        calendarGrid.before(legend);
+        legend.setAttribute("role", "group");
+        legend.setAttribute("aria-label", "Filter calendar by section");
+        const weekdays = calendarGrid.parentElement.querySelector(".calendar-weekdays");
+        (weekdays || calendarGrid).before(legend);
+        legend.addEventListener("click", event => {
+            const button = event.target.closest("button[data-section-filter]");
+            if (!button) return;
+            const code = button.dataset.sectionFilter;
+            if (code === "ALL") {
+                pathCalendarSectionFilters.clear();
+            } else if (pathCalendarSectionFilters.has(code)) {
+                pathCalendarSectionFilters.delete(code);
+            } else {
+                pathCalendarSectionFilters.add(code);
+            }
+            // Keep the loading overlay or error message intact.
+            if (calendarGrid.classList.contains("calendar-grid-loading") ||
+                calendarGrid.querySelector(".calendar-error")) {
+                pathRenderCalendarLegend();
+            } else {
+                renderCalendar();
+            }
+            Array.from(legend.querySelectorAll("button")).find(
+                item => item.dataset.sectionFilter === code
+            )?.focus({ preventScroll: true });
+        });
     }
-    legend.innerHTML = Object.keys(pathSectionColors).map(code =>
-        `<span>${pathSectionDot(code)}${code === "GENERAL" ? "All PMED / General" : code}</span>`
-    ).join("");
+    const codes = new Set([
+        ...Object.keys(pathSectionColors),
+        ...calendarActivities.flatMap(pathActivitySectionCodes),
+        ...pathCalendarSectionFilters
+    ]);
+    legend.innerHTML = ["ALL", ...codes].map(code => {
+        const active = code === "ALL"
+            ? pathCalendarSectionFilters.size === 0
+            : pathCalendarSectionFilters.has(code);
+        const label = code === "ALL" ? "All Sections" :
+            code === "GENERAL" ? "All PMED / General" : code;
+        const [ink, background] = pathSectionColor(code);
+        return `<button type="button" class="path-section-filter" data-section-filter="${escapeDashboardHTML(code)}" aria-pressed="${active}" style="--filter-ink:${ink};--filter-bg:${background}">${code === "ALL" ? "" : pathSectionDot(code)}${escapeDashboardHTML(label)}</button>`;
+    }).join("");
 }
 
 function padCalendarNumber(value) {
@@ -1262,9 +1322,30 @@ function ensureCalendarInteractionStyles() {
             padding: 8px 0;
             font-size: 11px;
         }
-        #pathCalendarLegend > span {
+        #pathCalendarLegend .path-section-filter {
             display: inline-flex;
             align-items: center;
+            padding: 5px 9px;
+            border: 1px solid #d5e7db;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #334155;
+            font: inherit;
+            cursor: pointer;
+        }
+        #pathCalendarLegend .path-section-filter:hover,
+        #pathCalendarLegend .path-section-filter[aria-pressed="true"] {
+            background: var(--filter-bg);
+            color: var(--filter-ink);
+            border-color: var(--filter-ink);
+        }
+        #pathCalendarLegend .path-section-filter[aria-pressed="true"] {
+            font-weight: 700;
+            box-shadow: inset 0 0 0 1px var(--filter-ink);
+        }
+        #pathCalendarLegend .path-section-filter:focus-visible {
+            outline: 2px solid #14532d;
+            outline-offset: 2px;
         }
         .calendar-activity.path-colored-activity {
             background: var(--path-section-bg) !important;
@@ -1383,7 +1464,8 @@ function renderCalendar() {
                         activity.activity_date;
                     return (
                         dateString >= startDate &&
-                        dateString <= endDate
+                        dateString <= endDate &&
+                        pathMatchesCalendarSection(activity)
                     );
                 }
             );
@@ -1423,6 +1505,11 @@ function renderCalendar() {
                     `;
                 })
                 .join("");
+        const hasHiddenActivities = !dayActivities.length &&
+            calendarActivities.some(activity =>
+                dateString >= activity.activity_date &&
+                dateString <= (activity.end_date || activity.activity_date)
+            );
         const firstActivityId =
             dayActivities.length
                 ? dayActivities[0].id
@@ -1439,6 +1526,7 @@ function renderCalendar() {
                         : ""
                 }"
                 data-date="${dateString}"
+                ${hasHiddenActivities ? 'data-filtered-occupied="true"' : ''}
                 ${
                     firstActivityId
                         ? `data-activity-id="${escapeDashboardHTML(
@@ -1819,6 +1907,7 @@ calendarGrid?.addEventListener(
         // Empty date:
         // clicking anywhere adds a new activity
         // for that date.
+        if (dayCell.dataset.filteredOccupied === "true") return;
         openActivityModalForAdd(
             dayCell.dataset.date
         );
@@ -1861,6 +1950,7 @@ calendarGrid?.addEventListener(
             }
             return;
         }
+        if (dayCell.dataset.filteredOccupied === "true") return;
         openActivityModalForAdd(
             dayCell.dataset.date
         );

@@ -503,16 +503,73 @@ function pathSectionDot(code) {
     return `<span aria-hidden="true" class="path-section-dot" style="background:${pathSectionColor(code)[0]}"></span>`;
 }
 
+// ============================================
+// CALENDAR SECTION FILTERS
+// ============================================
+const pathCalendarSectionFilters = new Set();
+
+function pathActivitySectionCodes(activity) {
+    const codes = getViewerActivitySections(activity)
+        .map(section => section.code || section.name)
+        .filter(Boolean);
+    return codes.length
+        ? codes.map(code => String(code).trim().toUpperCase())
+        : ["GENERAL"];
+}
+
+function pathMatchesCalendarSection(activity) {
+    return pathCalendarSectionFilters.size === 0 ||
+        pathActivitySectionCodes(activity).some(
+            code => pathCalendarSectionFilters.has(code)
+        );
+}
+
 function pathRenderCalendarLegend() {
     let legend = document.getElementById("pathCalendarLegend");
     if (!legend) {
         legend = document.createElement("div");
         legend.id = "pathCalendarLegend";
-        viewerCalendarGrid.before(legend);
+        legend.setAttribute("role", "group");
+        legend.setAttribute("aria-label", "Filter calendar by section");
+        const weekdays = viewerCalendarGrid.parentElement.querySelector(".calendar-weekdays");
+        (weekdays || viewerCalendarGrid).before(legend);
+        legend.addEventListener("click", event => {
+            const button = event.target.closest("button[data-section-filter]");
+            if (!button) return;
+            const code = button.dataset.sectionFilter;
+            if (code === "ALL") {
+                pathCalendarSectionFilters.clear();
+            } else if (pathCalendarSectionFilters.has(code)) {
+                pathCalendarSectionFilters.delete(code);
+            } else {
+                pathCalendarSectionFilters.add(code);
+            }
+            // Keep the loading overlay or error message intact.
+            if (viewerCalendarGrid.classList.contains("calendar-grid-loading") ||
+                viewerCalendarGrid.querySelector(".calendar-error")) {
+                pathRenderCalendarLegend();
+            } else {
+                renderViewerCalendar();
+            }
+            Array.from(legend.querySelectorAll("button")).find(
+                item => item.dataset.sectionFilter === code
+            )?.focus({ preventScroll: true });
+        });
     }
-    legend.innerHTML = Object.keys(pathSectionColors).map(code =>
-        `<span>${pathSectionDot(code)}${code === "GENERAL" ? "All PMED / General" : code}</span>`
-    ).join("");
+    const codes = new Set([
+        ...Object.keys(pathSectionColors),
+        ...viewerCalendarActivities.flatMap(pathActivitySectionCodes),
+        ...pathCalendarSectionFilters
+    ]);
+    legend.innerHTML = ["ALL", ...codes].map(code => {
+        const active = code === "ALL"
+            ? pathCalendarSectionFilters.size === 0
+            : pathCalendarSectionFilters.has(code);
+        const label = code === "ALL" ? "All Sections" :
+            code === "GENERAL" ? "All PMED / General" : code;
+        const [ink, background] = pathSectionColor(code);
+        return `<button type="button" class="path-section-filter" data-section-filter="${escapeViewerHTML(code)}" aria-pressed="${active}" style="--filter-ink:${ink};--filter-bg:${background}">${code === "ALL" ? "" : pathSectionDot(code)}${escapeViewerHTML(label)}</button>`;
+    }).join("");
 }
 
 function ensureViewerSectionColorStyles() {
@@ -535,9 +592,30 @@ function ensureViewerSectionColorStyles() {
             padding: 8px 0;
             font-size: 11px;
         }
-        #pathCalendarLegend > span {
+        #pathCalendarLegend .path-section-filter {
             display: inline-flex;
             align-items: center;
+            padding: 5px 9px;
+            border: 1px solid #d5e7db;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #334155;
+            font: inherit;
+            cursor: pointer;
+        }
+        #pathCalendarLegend .path-section-filter:hover,
+        #pathCalendarLegend .path-section-filter[aria-pressed="true"] {
+            background: var(--filter-bg);
+            color: var(--filter-ink);
+            border-color: var(--filter-ink);
+        }
+        #pathCalendarLegend .path-section-filter[aria-pressed="true"] {
+            font-weight: 700;
+            box-shadow: inset 0 0 0 1px var(--filter-ink);
+        }
+        #pathCalendarLegend .path-section-filter:focus-visible {
+            outline: 2px solid #14532d;
+            outline-offset: 2px;
         }
         .calendar-activity.path-colored-activity {
             background: var(--path-section-bg) !important;
@@ -790,7 +868,8 @@ function renderViewerCalendar() {
 
                     return (
                         startDate <= dateString &&
-                        endDate >= dateString
+                        endDate >= dateString &&
+                        pathMatchesCalendarSection(activity)
                     );
                 }
             );
