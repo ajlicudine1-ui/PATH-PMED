@@ -2440,9 +2440,9 @@ function groupAssignmentsByPerson(records) {
 
         const key =
 
-            normalizePersonName(fullName) ||
-
-            `assignment-${record.id}`;
+            personnel.id != null || record.personnel_id != null
+            ? `personnel-${personnel.id ?? record.personnel_id}`
+            : `assignment-${record.id}`;
 
         if (!groups.has(key)) {
 
@@ -2577,6 +2577,10 @@ function renderAssignments(records) {
                                                 group.fullName
 
                                             )}
+                                            ${isSystemAdmin() && (personnel.id ?? record.personnel_id) != null ? `
+                                                <div style="margin-top:8px">
+                                                    <button type="button" class="remove-personnel-action" data-personnel-id="${escapeHTML(String(personnel.id ?? record.personnel_id))}" style="color:#b91c1c;background:transparent;border:1px solid #b91c1c;border-radius:5px;padding:5px 8px;cursor:pointer;font-size:12px">Remove Personnel</button>
+                                                </div>` : ""}
 
                                         </td>
 
@@ -3700,6 +3704,29 @@ tableBody.addEventListener(
     "click",
 
     async event => {
+
+        const removeButton = event.target.closest(".remove-personnel-action");
+        if (removeButton) {
+            if (!isSystemAdmin() || removeButton.disabled) return;
+            const personnelId = removeButton.dataset.personnelId;
+            const person = assignments.find(row => String(row.personnel?.id ?? row.personnel_id) === personnelId);
+            if (!person || selectedTeamId == null) return;
+            const name = person.personnel?.full_name || "this person";
+            if (!confirm(`Remove ${name} from ${teamCode}? All their assignments in this section will be deleted. Other sections and the personnel record will remain unchanged.`)) return;
+            removeButton.disabled = true;
+            try {
+                const headers = await getAdminAuthHeaders(false);
+                const response = await fetch(`/api/assignments?teamId=${encodeURIComponent(selectedTeamId)}&personnelId=${encodeURIComponent(personnelId)}`, { method: "DELETE", headers });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Unable to remove personnel.");
+                await loadAssignments();
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                removeButton.disabled = false;
+            }
+            return;
+        }
 
         const actionButton =
 
