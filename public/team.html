@@ -144,6 +144,36 @@
 
         }
 
+
+        /* Compact admin-only personnel removal control */
+        .grouped-person-cell .remove-personnel-action {
+            display: inline-block !important;
+            width: auto !important;
+            min-width: 0 !important;
+            max-width: 100%;
+            padding: 3px 0 !important;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            color: #b91c1c !important;
+            font-size: 10px !important;
+            font-weight: 500 !important;
+            line-height: 1.4 !important;
+            white-space: nowrap !important;
+            cursor: pointer;
+        }
+        .grouped-person-cell .remove-personnel-action:hover {
+            color: #991b1b !important;
+            text-decoration: underline;
+        }
+        .grouped-person-cell .remove-personnel-action:focus-visible {
+            outline: 2px solid #b91c1c;
+            outline-offset: 2px;
+        }
+        .grouped-person-cell .remove-personnel-action:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
     </style>
 
 </head>
