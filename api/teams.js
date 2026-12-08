@@ -3716,7 +3716,7 @@ tableBody.addEventListener(
             removeButton.disabled = true;
             try {
                 const headers = await getAdminAuthHeaders(false);
-                const response = await fetch(`/api/remove-personnel?teamId=${encodeURIComponent(selectedTeamId)}&personnelId=${encodeURIComponent(personnelId)}`, { method: "DELETE", headers });
+                const response = await fetch(`/api/assignments?teamId=${encodeURIComponent(selectedTeamId)}&personnelId=${encodeURIComponent(personnelId)}`, { method: "DELETE", headers });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Unable to remove personnel.");
                 await loadAssignments();
